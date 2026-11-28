@@ -1356,7 +1356,7 @@ async function ensureShopBridge() {
     for (let attempt = 0; attempt < 40; attempt++) {
       if (wc.isDestroyed()) throw new Error("Shop session closed.");
       try {
-        const ready = await wc.executeJavaScript(`(() => typeof auth !== "undefined" && typeof db !== "undefined" && typeof firebase !== "undefined" && typeof redeemCode === "function")()`);
+        const ready = await wc.executeJavaScript(`(() => typeof auth !== "undefined" && typeof db !== "undefined" && typeof firebase !== "undefined" && !!auth && !!db)()`);
         if (ready) break;
       } catch {}
       if (attempt === 39) throw new Error("NeoFind account services did not finish loading.");
@@ -1454,7 +1454,8 @@ async function getNativeShopState() {
         premium, gold, plan:gold ? "gold" : premium ? "premium" : "free", premiumUntil, goldUntil, goldPrice:2500,
         slotMachineUses:Number(data.slotMachineDay || -1) === Math.floor(Date.now()/86400000) ? Math.max(0,Math.floor(Number(data.slotMachineUses || 0))) : 0,
         slotMachineLimit:(premium || gold) ? 5 : 1,
-        premiumPrice:typeof getNeoFindPremiumOrbPrice === "function" ? getNeoFindPremiumOrbPrice() : 1000,
+        premiumPrice:(Date.now() >= Date.UTC(2026,10,27) && Date.now() < Date.UTC(2026,11,1)) ? 800 : (typeof getNeoFindPremiumOrbPrice === "function" ? getNeoFindPremiumOrbPrice() : 1000),
+        blackFridayDiscount:(Date.now() >= Date.UTC(2026,10,27) && Date.now() < Date.UTC(2026,11,1)) ? 20 : 0,
         tickets:Math.max(0, Math.floor(Number(data.shopTicketUses || 0))),
         discountPercent:Math.max(0, Math.min(90, Math.floor(Number(data.shopDiscountPercent || 0)))),
         discountUses:Math.max(0, Math.floor(Number(data.shopDiscountUses || 0))),
@@ -1475,24 +1476,85 @@ async function buyNativeShopChest(type) {
   if (!allowed.has(String(type))) return {ok:false,message:"Unknown chest type."};
   try {
     const result = await executeShopBridge(`(async () => {
-      const user = auth.currentUser;
-      if (!user) return {ok:false,signedIn:false,message:"Sign in to NeoFind first."};
-      const token = await user.getIdToken();
-      const response = await fetch("https://us-central1-neofind-f8213.cloudfunctions.net/shopAction", {
-        method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
-        body:JSON.stringify({action:"buy_chest",type:${JSON.stringify(type)}})
+      const user=auth.currentUser;
+      if(!user)return {ok:false,signedIn:false,message:"Sign in to NeoFind first."};
+      const prices={normal:25,rare:50,epic:100,neofind:200};
+      const labels={normal:"Normal Chest",rare:"Rare Chest",epic:"Epic Chest",neofind:"NeoFind Chest"};
+      const userRef=db.collection("users").doc(user.uid);
+      const receiptRef=userRef.collection("purchaseReceipts").doc();
+      const now=Date.now();
+      return await db.runTransaction(async tx=>{
+        const snap=await tx.get(userRef);
+        if(!snap.exists)throw new Error("USER_PROFILE_MISSING");
+        const data=snap.data()||{};
+        const balance=Math.max(0,Math.floor(Number(data.orbs||0)));
+        const tickets=Math.max(0,Math.floor(Number(data.shopTicketUses||0)));
+        const discountUses=Math.max(0,Math.floor(Number(data.shopDiscountUses||0)));
+        const storedDiscount=Math.max(0,Math.min(90,Math.floor(Number(data.shopDiscountPercent||0))));
+        const premiumActive=data.plan==="premium"?Number(data.premiumUntil||0)>now:data.plan==="gold"?Number(data.goldUntil||0)>now:(data.premium===true||Number(data.premiumUntil||0)>now||Number(data.goldUntil||0)>now);
+        const blackFriday=(now>=Date.UTC(2026,10,27)&&now<Date.UTC(2026,11,1))?20:0;
+        const premiumDiscount=premiumActive?50:0;
+        const useGiftDiscount=discountUses>0&&storedDiscount>Math.max(premiumDiscount,blackFriday);
+        const ticketUsed=tickets>0;
+        const discountPercent=ticketUsed?0:Math.max(premiumDiscount,blackFriday,useGiftDiscount?storedDiscount:0);
+        const chestType=${JSON.stringify(type)};
+        const costOrbs=ticketUsed?0:Math.ceil(prices[chestType]*(100-discountPercent)/100);
+        if(balance<costOrbs)throw new Error("NOT_ENOUGH_ORBS");
+        const inventory=Object.assign({normal:0,rare:0,epic:0,neofind:0},data.chestInventory||{});
+        inventory[chestType]=Math.max(0,Math.floor(Number(inventory[chestType]||0)))+1;
+        tx.set(userRef,{orbs:balance-costOrbs,chestInventory:inventory,lastShopPurchaseId:receiptRef.id,...(ticketUsed?{shopTicketUses:tickets-1}:{}),...(!ticketUsed&&useGiftDiscount?{shopDiscountUses:discountUses-1}:{})},{merge:true});
+        tx.set(receiptRef,{purchaseId:receiptRef.id,uid:user.uid,email:String(user.email||""),item:labels[chestType],itemType:"chest",costOrbs,originalCostOrbs:prices[chestType],ticketUsed,discountPercent,purchasedAt:firebase.firestore.FieldValue.serverTimestamp(),purchasedAtMs:now});
+        return {ok:true,item:labels[chestType],costOrbs,originalCostOrbs:prices[chestType],ticketUsed,discountPercent,purchaseId:receiptRef.id,orbs:balance-costOrbs,inventory};
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || data.ok !== true) return {ok:false,message:data.error==="NOT_ENOUGH_ORBS"?"Not enough Orbs for this chest.":data.error||"Purchase failed."};
-      return data;
     })()`);
-    if (result && result.ok) await awardNativeXp("browser_chest_" + type);
+    if(result&&result.ok)await awardNativeXp("browser_chest_"+type);
     return result;
-  } catch(error) {
-    return {ok:false,message:String(error && error.message || error).slice(0,300)};
+  }catch(error){
+    const message=String(error&&error.message||error);
+    return {ok:false,message:message.includes("NOT_ENOUGH_ORBS")?"Not enough Orbs for this chest.":message.slice(0,300)};
   }
 }
 
+
+async function sendNativeChestGift(type, recipientEmail, message, purchase) {
+  const allowed = new Set(["normal","rare","epic","neofind"]);
+  if (!allowed.has(String(type))) return {ok:false,message:"Unknown chest type."};
+  try {
+    return await executeShopBridge(`(async () => {
+      const user=auth.currentUser;
+      if(!user)return {ok:false,signedIn:false,message:"Sign in first."};
+      const token=await user.getIdToken();
+      const response=await fetch("https://us-central1-neofind-f8213.cloudfunctions.net/shopAction",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action:"gift_chest",type:${JSON.stringify(type)},recipientEmail:${JSON.stringify(String(recipientEmail||"").trim())},message:${JSON.stringify(String(message||"").slice(0,200))},purchase:${JSON.stringify(!!purchase)}})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||data.ok!==true)return {ok:false,message:data.error==="RECIPIENT_NOT_FOUND"?"NeoFind account not found.":data.error==="GIFT_CHEST_NOT_OWNED"?"You do not have this chest in your inventory.":data.error==="CANNOT_GIFT_SELF"?"You cannot gift yourself.":data.error==="NOT_ENOUGH_ORBS"?"Not enough Orbs to buy this gift.":data.error||"Gift failed."};
+      return data;
+    })()`);
+  }catch(error){return {ok:false,message:String(error&&error.message||error).slice(0,250)}}
+}
+async function getNativeChestGiftInbox() {
+  try {
+    return await executeShopBridge(`(async()=>{
+      const user=auth.currentUser;if(!user)return {ok:false,signedIn:false};
+      const token=await user.getIdToken();
+      const response=await fetch("https://us-central1-neofind-f8213.cloudfunctions.net/shopAction",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action:"gift_inbox"})});
+      const data=await response.json().catch(()=>({}));
+      return response.ok&&data.ok===true?data:{ok:false,message:data.error||"Inbox unavailable."};
+    })()`);
+  }catch(error){return {ok:false,message:String(error&&error.message||error).slice(0,250)}}
+}
+async function claimNativeChestGift(giftId) {
+  try {
+    const result=await executeShopBridge(`(async()=>{
+      const user=auth.currentUser;if(!user)return {ok:false,signedIn:false};
+      const token=await user.getIdToken();
+      const response=await fetch("https://us-central1-neofind-f8213.cloudfunctions.net/shopAction",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action:"claim_chest_gift",giftId:${JSON.stringify(String(giftId||""))}})});
+      const data=await response.json().catch(()=>({}));
+      return response.ok&&data.ok===true?data:{ok:false,message:data.error||"Claim failed."};
+    })()`);
+    if(result&&result.ok)await refreshNativeShop();
+    return result;
+  }catch(error){return {ok:false,message:String(error&&error.message||error).slice(0,250)}}
+}
 
 async function spinNativeShopSlotMachine() {
   const symbols = ["orbs","normal","rare","epic","neofind","blank"];
@@ -1542,7 +1604,7 @@ async function buyNativeShopPremium() {
     const result = await executeShopBridge(`(async () => {
       const user = auth.currentUser;
       if (!user) return {ok:false,signedIn:false,message:"Sign in to NeoFind first."};
-      const price = 1000;
+      const price = (Date.now() >= Date.UTC(2026,10,27) && Date.now() < Date.UTC(2026,11,1)) ? 800 : 1000;
       const ownerEmail = "adrian.wilczek@hotmail.com";
       const ownerShare = Math.floor(price * 0.25);
       const ownerConfigRef = db.collection("config").doc("owner");
@@ -1683,6 +1745,9 @@ ipcMain.handle("xp:award-browser-action", (_event, xpEvent) => {
   return allowed.has(String(xpEvent)) ? awardNativeXp(String(xpEvent)) : {awarded:false,reason:"INVALID_EVENT"};
 });
 ipcMain.handle("shop:buy-chest", (_event, type) => buyNativeShopChest(type));
+ipcMain.handle("shop:gift-chest", (_event, type, email, message, purchase) => sendNativeChestGift(type, email, message, purchase));
+ipcMain.handle("shop:gift-inbox", () => getNativeChestGiftInbox());
+ipcMain.handle("shop:claim-gift", (_event, giftId) => claimNativeChestGift(giftId));
 ipcMain.handle("shop:spin-slot-machine", () => spinNativeShopSlotMachine());
 ipcMain.handle("shop:buy-premium", () => buyNativeShopPremium());
 ipcMain.handle("shop:buy-gold", () => buyNativeShopGold());
