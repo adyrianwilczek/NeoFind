@@ -1515,6 +1515,55 @@ async function buyNativeShopChest(type) {
 }
 
 
+
+async function sendNativeShopChestGift(type, recipientEmail, message) {
+  const prices={normal:25,rare:50,epic:100,neofind:200};
+  const labels={normal:"Normal Chest",rare:"Rare Chest",epic:"Epic Chest",neofind:"NeoFind Chest"};
+  if(!Object.prototype.hasOwnProperty.call(prices,String(type)))return {ok:false,message:"Unknown chest type."};
+  const recipient=String(recipientEmail||"").trim().toLowerCase();
+  const note=String(message||"").trim().slice(0,240);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))return {ok:false,message:"Enter a valid recipient e-mail."};
+  try{return await executeShopBridge(`(async()=>{
+    const user=auth.currentUser;if(!user)return {ok:false,signedIn:false,message:"Sign in first."};
+    if(String(user.email||"").toLowerCase()===${JSON.stringify(recipient)})return {ok:false,message:"You cannot send a gift to yourself."};
+    const price=${prices[type]},giftRef=db.collection("shopGifts").doc(),userRef=db.collection("users").doc(user.uid);
+    return await db.runTransaction(async tx=>{
+      const snap=await tx.get(userRef);if(!snap.exists)throw new Error("USER_PROFILE_MISSING");
+      const data=snap.data()||{},balance=Math.max(0,Math.floor(Number(data.orbs||0)));
+      if(balance<price)throw new Error("NOT_ENOUGH_ORBS");
+      tx.update(userRef,{orbs:balance-price,lastShopGiftId:giftRef.id});
+      tx.set(giftRef,{giftId:giftRef.id,senderUid:user.uid,senderEmail:String(user.email||""),recipientEmail:${JSON.stringify(recipient)},chestType:${JSON.stringify(type)},item:${JSON.stringify(labels[type])},costOrbs:price,message:${JSON.stringify(note)},status:"pending",createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+      return {ok:true,giftId:giftRef.id,item:${JSON.stringify(labels[type])},costOrbs:price};
+    });
+  })()`);}catch(error){const msg=String(error&&error.message||error);return {ok:false,message:msg.includes("NOT_ENOUGH_ORBS")?"Not enough Orbs.":msg.slice(0,240)};}
+}
+async function getNativeShopGifts(){
+  try{return await executeShopBridge(`(async()=>{
+    const user=auth.currentUser;if(!user)return {ok:true,signedIn:false,gifts:[]};
+    const snap=await db.collection("shopGifts").where("recipientEmail","==",String(user.email||"").toLowerCase()).limit(50).get();
+    const gifts=snap.docs.map(doc=>({id:doc.id,...doc.data()})).filter(g=>g.status==="pending").sort((a,b)=>(b.createdAt&&b.createdAt.toMillis?b.createdAt.toMillis():0)-(a.createdAt&&a.createdAt.toMillis?a.createdAt.toMillis():0));
+    return {ok:true,signedIn:true,gifts:gifts.map(g=>({id:g.id,item:g.item,senderEmail:g.senderEmail,message:g.message||"",createdAt:g.createdAt&&g.createdAt.toDate?g.createdAt.toDate().toLocaleString():""}))};
+  })()`);}catch(error){return {ok:false,message:String(error&&error.message||error).slice(0,240),gifts:[]};}
+}
+async function claimNativeShopGift(giftId){
+  const id=String(giftId||"").trim();if(!/^[A-Za-z0-9_-]{10,40}$/.test(id))return {ok:false,message:"Invalid gift."};
+  try{return await executeShopBridge(`(async()=>{
+    const user=auth.currentUser;if(!user)return {ok:false,signedIn:false,message:"Sign in first."};
+    const giftRef=db.collection("shopGifts").doc(${JSON.stringify(id)}),userRef=db.collection("users").doc(user.uid);
+    return await db.runTransaction(async tx=>{
+      const giftSnap=await tx.get(giftRef);if(!giftSnap.exists)throw new Error("GIFT_NOT_FOUND");
+      const gift=giftSnap.data()||{};
+      if(gift.status!=="pending"||String(gift.recipientEmail||"").toLowerCase()!==String(user.email||"").toLowerCase())throw new Error("GIFT_UNAVAILABLE");
+      const profileSnap=await tx.get(userRef);if(!profileSnap.exists)throw new Error("USER_PROFILE_MISSING");
+      const data=profileSnap.data()||{},inventory=Object.assign({normal:0,rare:0,epic:0,neofind:0},data.chestInventory||{});
+      if(!Object.prototype.hasOwnProperty.call(inventory,gift.chestType))throw new Error("INVALID_GIFT_TYPE");
+      inventory[gift.chestType]=Math.max(0,Math.floor(Number(inventory[gift.chestType]||0)))+1;
+      tx.update(userRef,{chestInventory:inventory,lastShopGiftClaimId:id});
+      tx.update(giftRef,{status:"claimed",claimedByUid:user.uid,claimedAt:firebase.firestore.FieldValue.serverTimestamp()});
+      return {ok:true,item:gift.item||"Chest"};
+    });
+  })()`);}catch(error){return {ok:false,message:String(error&&error.message||error).slice(0,240)};}
+}
 async function spinNativeShopSlotMachine() {
   const symbols = ["orbs","normal","rare","epic","neofind","blank"];
   try {
@@ -1708,7 +1757,11 @@ ipcMain.handle("shop:spin-slot-machine", () => spinNativeShopSlotMachine());
 ipcMain.handle("shop:buy-premium", () => buyNativeShopPremium());
 ipcMain.handle("shop:buy-gold", () => buyNativeShopGold());
 ipcMain.handle("shop:redeem-code", (_event, code) => redeemNativeShopCode(code));
-ipcMain.handle("shop:open-sign-in", () => ({ ok:true, tabId:openTab(HOME_URL, true) }));
+ipcMain.handle("shop:open-sign-in", () => ({ ok:true, tabId:openTab("https://neofind.pl/app/", true) }));
+ipcMain.handle("shop:send-gift", (_event,type,email,message) => sendNativeShopChestGift(type,email,message));
+ipcMain.handle("shop:get-gifts", () => getNativeShopGifts());
+ipcMain.handle("shop:claim-gift", (_event,id) => claimNativeShopGift(id));
+ipcMain.handle("shop:open-custom-shop", () => ({ok:true,tabId:openTab("https://neofind.pl/?p=shops",true)}));
 ipcMain.handle("tabs:duplicate", (_event, id) => { const tab = tabs.get(Number(id)) || tabs.get(activeTabId); if (!tab) return null; const duplicateId = openTab(tab.isHomeTab ? (tab.homePage ? "about:home" : "about:blank") : (tab.url || HOME_URL), true, { private: tab.isPrivate, pinned: false }); if (!tab.isPrivate) awardNativeXp("browser_new_tab"); return duplicateId; });
 ipcMain.handle("tabs:toggle-pin", (_event, id) => { const tab = tabs.get(Number(id)); if (!tab) return { ok: false }; tab.pinned = !tab.pinned; sendState(); queueSessionSave(); return { ok: true, pinned: tab.pinned }; });
 ipcMain.handle("browser:clear-data", async () => { try { await session.defaultSession.clearStorageData(); await session.defaultSession.clearCache(); return { ok: true }; } catch (error) { return { ok: false, message: error.message }; } });
