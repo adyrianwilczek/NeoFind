@@ -1,6 +1,6 @@
 {
   "name": "neofind-browser",
-  "version": "0.1.61",
+  "version": "0.1.62",
   "description": "NeoFind Browser",
   "main": "main.js",
   "private": true,
