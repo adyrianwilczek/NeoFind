@@ -1335,6 +1335,23 @@ ipcMain.handle("transfer:copy-code", async () => {
 let shopAuthWindow = null;
 let shopBridgeReady = null;
 async function ensureShopBridge() {
+  // Prefer the active NeoFind tab: its Firebase Auth instance is the same one
+  // the user just signed into, so Shop never reads a stale hidden-window session.
+  const activeTab = tabs.get(activeTabId);
+  if (activeTab && !activeTab.view.webContents.isDestroyed()) {
+    const activeUrl = String(activeTab.url || activeTab.view.webContents.getURL() || "");
+    if (/^https:\/\/(www\\.)?neofind\\.pl\//i.test(activeUrl)) {
+      const activeWc = activeTab.view.webContents;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        if (activeWc.isDestroyed()) break;
+        try {
+          const ready = await activeWc.executeJavaScript(`() => typeof auth !== "undefined" && typeof db !== "undefined" && typeof firebase !== "undefined"`);
+          if (ready) return activeWc;
+        } catch {}
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+    }
+  }
   if (shopBridgeReady) return shopBridgeReady;
   shopBridgeReady = (async () => {
     if (!shopAuthWindow || shopAuthWindow.isDestroyed()) {
