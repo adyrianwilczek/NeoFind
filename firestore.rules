@@ -364,6 +364,35 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+
+    match /customShops/{shopId} {
+      allow read: if true;
+      function shopProductLimit() {
+        let u=get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        return u.get('plan','')=='gold' && u.get('goldUntil',0)>request.time.toMillis() ? 150
+          : ((u.get('plan','')=='premium' && u.get('premiumUntil',0)>request.time.toMillis()) ? 75 : 25);
+      }
+      allow create: if isLoggedIn()
+        && request.resource.data.ownerUid==request.auth.uid
+        && request.resource.data.shopId==shopId
+        && shopId.matches('^[A-Z0-9]{6}$')
+        && request.resource.data.name is string
+        && request.resource.data.name.size()>0
+        && request.resource.data.name.size()<=50
+        && request.resource.data.products is list
+        && request.resource.data.products.size()<=shopProductLimit();
+      allow update: if isLoggedIn()
+        && resource.data.ownerUid==request.auth.uid
+        && request.resource.data.ownerUid==resource.data.ownerUid
+        && request.resource.data.shopId==resource.data.shopId
+        && request.resource.data.products is list
+        && request.resource.data.products.size()<=shopProductLimit()
+        && request.resource.data.name is string
+        && request.resource.data.name.size()>0
+        && request.resource.data.name.size()<=50;
+      allow delete: if isLoggedIn() && resource.data.ownerUid==request.auth.uid;
+    }
+
     /* =========================================================
        USERS AND ECONOMY
        ========================================================= */
