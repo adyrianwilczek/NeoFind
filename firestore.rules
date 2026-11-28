@@ -329,6 +329,41 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+
+    match /shopGifts/{giftId} {
+      allow read: if isAdmin()
+        || (isLoggedIn() && resource.data.recipientEmail == request.auth.token.email.lower())
+        || (isLoggedIn() && resource.data.senderUid == request.auth.uid);
+      allow create: if isLoggedIn()
+        && request.resource.data.keys().hasOnly(['giftId','senderUid','senderEmail','recipientEmail','chestType','item','costOrbs','message','status','createdAt'])
+        && request.resource.data.giftId==giftId
+        && request.resource.data.senderUid==request.auth.uid
+        && request.resource.data.senderEmail==request.auth.token.email
+        && request.resource.data.recipientEmail is string
+        && request.resource.data.recipientEmail.size()<=254
+        && request.resource.data.recipientEmail==request.resource.data.recipientEmail.lower()
+        && request.resource.data.recipientEmail!=request.auth.token.email.lower()
+        && request.resource.data.chestType in ['normal','rare','epic','neofind']
+        && request.resource.data.costOrbs in [25,50,100,200]
+        && request.resource.data.message is string
+        && request.resource.data.message.size()<=240
+        && request.resource.data.status=='pending'
+        && request.resource.data.createdAt==request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastShopGiftId==giftId
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.orbs
+          - getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.orbs
+          == request.resource.data.costOrbs;
+      allow update: if isLoggedIn()
+        && resource.data.status=='pending'
+        && resource.data.recipientEmail==request.auth.token.email.lower()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','claimedByUid','claimedAt'])
+        && request.resource.data.status=='claimed'
+        && request.resource.data.claimedByUid==request.auth.uid
+        && request.resource.data.claimedAt==request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastShopGiftClaimId==giftId;
+      allow delete: if false;
+    }
+
     /* =========================================================
        USERS AND ECONOMY
        ========================================================= */
@@ -708,6 +743,35 @@ service cloud.firestore {
           );
       }
 
+
+      function isShopGiftSend() {
+        let giftId=request.resource.data.get('lastShopGiftId','');
+        let gift=getAfter(/databases/$(database)/documents/shopGifts/$(giftId)).data;
+        return isOwner(userId) && giftId is string && giftId.size()>0
+          && changedKeys().hasOnly(['orbs','lastShopGiftId'])
+          && oldOrbs()-newOrbs()==gift.costOrbs
+          && gift.senderUid==request.auth.uid && gift.status=='pending'
+          && gift.createdAt==request.time;
+      }
+      function isShopGiftClaim() {
+        let giftId=request.resource.data.get('lastShopGiftClaimId','');
+        let giftPath=/databases/$(database)/documents/shopGifts/$(giftId);
+        let before=get(giftPath).data;
+        let after=getAfter(giftPath).data;
+        let oldInv=resource.data.get('chestInventory',{});
+        let newInv=request.resource.data.get('chestInventory',{});
+        return isOwner(userId) && giftId is string && giftId.size()>0
+          && changedKeys().hasOnly(['chestInventory','lastShopGiftClaimId'])
+          && before.status=='pending' && after.status=='claimed'
+          && after.claimedByUid==request.auth.uid
+          && after.recipientEmail==request.auth.token.email.lower()
+          && (
+            (after.chestType=='normal' && newInv.get('normal',0)==oldInv.get('normal',0)+1 && newInv.get('rare',0)==oldInv.get('rare',0) && newInv.get('epic',0)==oldInv.get('epic',0) && newInv.get('neofind',0)==oldInv.get('neofind',0))
+            || (after.chestType=='rare' && newInv.get('normal',0)==oldInv.get('normal',0) && newInv.get('rare',0)==oldInv.get('rare',0)+1 && newInv.get('epic',0)==oldInv.get('epic',0) && newInv.get('neofind',0)==oldInv.get('neofind',0))
+            || (after.chestType=='epic' && newInv.get('normal',0)==oldInv.get('normal',0) && newInv.get('rare',0)==oldInv.get('rare',0) && newInv.get('epic',0)==oldInv.get('epic',0)+1 && newInv.get('neofind',0)==oldInv.get('neofind',0))
+            || (after.chestType=='neofind' && newInv.get('normal',0)==oldInv.get('normal',0) && newInv.get('rare',0)==oldInv.get('rare',0) && newInv.get('epic',0)==oldInv.get('epic',0) && newInv.get('neofind',0)==oldInv.get('neofind',0)+1)
+          );
+      }
       function isOwnerChestGrant() {
         let oldInv = resource.data.get('chestInventory', {});
         let newInv = request.resource.data.get('chestInventory', {});
@@ -891,6 +955,8 @@ service cloud.firestore {
             || isPremiumPurchase()
             || isRedeemReward()
             || isShopChestPurchase()
+            || isShopGiftSend()
+            || isShopGiftClaim()
           )
         );
 
