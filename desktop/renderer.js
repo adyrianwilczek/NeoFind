@@ -707,7 +707,36 @@ function renderNativeShop(state) {
   document.getElementById("nativeShopInventory").textContent = state && state.signedIn
     ? ["Normal: "+(inventory.normal||0),"Rare: "+(inventory.rare||0),"Epic: "+(inventory.epic||0),"NeoFind: "+(inventory.neofind||0)].join(" · ")
     : "Sign in to view your inventory.";
-  document.querySelectorAll("[data-shop-buy]").forEach(button => {
+  
+async function refreshNativeShopGifts(){
+  const target=document.getElementById("nativeShopGiftsList");if(!target)return;target.textContent="Loading gifts…";
+  const result=await window.neoBrowser.getShopGifts();
+  if(!result||!result.ok){target.textContent=result&&result.message||"Could not load gifts.";return;}
+  if(!result.signedIn){target.textContent="Sign in to view received gifts.";return;}
+  if(!result.gifts||!result.gifts.length){target.textContent="No pending gifts.";return;}
+  target.innerHTML="";
+  result.gifts.forEach(gift=>{
+    const row=document.createElement("article");row.className="native-shop-gift-row";
+    const info=document.createElement("div"),title=document.createElement("strong"),note=document.createElement("small");
+    title.textContent=gift.item+" from "+gift.senderEmail;note.textContent=(gift.message?gift.message+" · ":"")+(gift.createdAt||"");info.append(title,note);
+    const claim=document.createElement("button");claim.className="primary-button";claim.type="button";claim.textContent="Claim";
+    claim.addEventListener("click",async()=>{claim.disabled=true;const res=await window.neoBrowser.claimShopGift(gift.id);if(res&&res.ok){setNativeShopStatus("Gift claimed: "+res.item);await refreshNativeShop();}else{setNativeShopStatus(res&&res.message||"Could not claim gift.",true);claim.disabled=false;}});
+    row.append(info,claim);target.append(row);
+  });
+}
+document.querySelectorAll("[data-shop-gift]").forEach(button=>button.addEventListener("click",async()=>{
+  if(!nativeShopState||!nativeShopState.signedIn){setNativeShopStatus("Sign in before sending a gift.",true);return;}
+  const email=window.prompt("Recipient's NeoFind account e-mail:");if(email===null)return;
+  const message=window.prompt("Optional message (leave empty for no message):")||"";
+  button.disabled=true;setNativeShopStatus("Sending gift…");
+  const res=await window.neoBrowser.sendShopGift(button.dataset.shopGift,email,message);
+  if(res&&res.ok){setNativeShopStatus("Gift sent: "+res.item+" for "+res.costOrbs+" Orbs.");await refreshNativeShop();}else setNativeShopStatus(res&&res.message||"Could not send gift.",true);
+  button.disabled=false;
+}));
+document.getElementById("nativeShopGiftsRefresh").addEventListener("click",refreshNativeShopGifts);
+document.getElementById("nativeShopManageStore").addEventListener("click",()=>window.neoBrowser.openCustomShopManager());
+
+document.querySelectorAll("[data-shop-buy]").forEach(button => {
     button.disabled = !(state && state.ok && state.signedIn);
     button.textContent = state && state.tickets > 0 ? "Use ticket" : "Buy";
   });
@@ -774,6 +803,7 @@ async function refreshNativeShop() {
   setNativeShopStatus("Syncing your NeoFind account…");
   const state = await window.neoBrowser.getShopState();
   renderNativeShop(state);
+  await refreshNativeShopGifts();
 }
 async function openNativeShop() {
   nativeShopOverlay.classList.remove("hidden");
