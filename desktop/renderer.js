@@ -429,7 +429,7 @@ const goldOnlyBrowserThemes = new Set(["gold","oceanic","dream","hologram"]);
 let browserGoldThemeAccess = false;
 let preferredBrowserTheme = localStorage.getItem(browserThemeKey) || "midnight";
 function applyBrowserTheme(theme, persist = true) {
-  const allowed = ["midnight","ocean","purple","light","aurora","nord","lavender","rose","sunset","ember","forest","sakura","paper","cyber","space","matrix","prism","neon","candy","galaxy","lava","ice","gold","oceanic","dream","hologram"];
+  const allowed = ["midnight","ocean","purple","light","aurora","nord","lavender","rose","sunset","ember","forest","sakura","paper","cyber","space","matrix","prism","neon","candy","galaxy","lava","ice","gold","oceanic","dream","hologram","gta6"];
   const requested = allowed.includes(theme) ? theme : "midnight";
   const locked = goldOnlyBrowserThemes.has(requested) && !browserGoldThemeAccess;
   const value = locked ? "midnight" : requested;
@@ -458,7 +458,7 @@ applyBrowserTheme(preferredBrowserTheme, false);
 themeSelect.addEventListener("change", () => applyBrowserTheme(themeSelect.value));
 const backgroundChoiceButtons = Array.from(document.querySelectorAll("[data-bg-choice]"));
 function applyNewTabBackground(name) {
-  const allowed = ["classic", "mountains", "sunset", "beach", "snow", "sky", "halloween"];
+  const allowed = ["classic", "mountains", "sunset", "beach", "snow", "sky"];
   const selected = allowed.includes(name) ? name : "classic";
   try { localStorage.setItem(newTabBackgroundKey, selected); } catch {}
   backgroundChoiceButtons.forEach(button => button.classList.toggle("selected", button.dataset.bgChoice === selected));
@@ -466,6 +466,39 @@ function applyNewTabBackground(name) {
 }
 applyNewTabBackground(localStorage.getItem(newTabBackgroundKey) || "classic");
 backgroundChoiceButtons.forEach(button => button.addEventListener("click", () => { const previous=localStorage.getItem(newTabBackgroundKey)||"classic"; const next=applyNewTabBackground(button.dataset.bgChoice); if(next!==previous) window.neoBrowser.awardBrowserXp("browser_wallpaper_change").catch(()=>{}); }));
+
+const gtaMissionStorageKey = "neofind.gta6Missions.v1";
+const gtaMissions = [
+  { id:"first-drive", title:"First Drive", objective:"Open 3 different websites in separate tabs.", reward:15 },
+  { id:"vice-city-tour", title:"Vice City Tour", objective:"Visit a website and add it to bookmarks.", reward:20 },
+  { id:"new-look", title:"New Look", objective:"Equip the GTA VI: Vice City browser theme.", reward:25 },
+  { id:"night-shift", title:"Night Shift", objective:"Open NeoFind settings and explore Personalize.", reward:15 },
+  { id:"full-garage", title:"Full Garage", objective:"Keep 5 browser tabs open at the same time.", reward:30 }
+];
+function renderGtaMissions(){
+  const host=document.getElementById("gtaMissionBoard"); if(!host)return;
+  let state={}; try{state=JSON.parse(localStorage.getItem(gtaMissionStorageKey)||"{}");}catch{}
+  host.replaceChildren();
+  gtaMissions.forEach(m=>{
+    const row=document.createElement("article"); row.className="gta-mission";
+    const info=document.createElement("div"); const title=document.createElement("strong"); title.textContent=m.title;
+    const desc=document.createElement("small"); desc.textContent=m.objective;
+    const reward=document.createElement("span"); reward.className="gta-mission-reward"; reward.textContent="+"+m.reward+" XP";
+    info.append(title,desc);
+    const button=document.createElement("button"); button.type="button"; button.className="secondary-button";
+    button.textContent=state[m.id]?"Completed":"Mark complete";
+    button.disabled=!!state[m.id];
+    button.addEventListener("click",async()=>{
+      if(state[m.id])return;
+      state[m.id]=true; localStorage.setItem(gtaMissionStorageKey,JSON.stringify(state));
+      try{await window.neoBrowser.awardBrowserXp("gta6_mission_"+m.id);}catch{}
+      renderGtaMissions();
+    });
+    row.append(info,reward,button); host.append(row);
+  });
+}
+renderGtaMissions();
+
 
 async function renderBlockedNotifications() {
   const host = document.getElementById("blockedNotificationsList");
