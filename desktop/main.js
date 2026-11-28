@@ -1475,21 +1475,42 @@ async function buyNativeShopChest(type) {
   if (!allowed.has(String(type))) return {ok:false,message:"Unknown chest type."};
   try {
     const result = await executeShopBridge(`(async () => {
-      const user = auth.currentUser;
-      if (!user) return {ok:false,signedIn:false,message:"Sign in to NeoFind first."};
-      const token = await user.getIdToken();
-      const response = await fetch("https://us-central1-neofind-f8213.cloudfunctions.net/shopAction", {
-        method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
-        body:JSON.stringify({action:"buy_chest",type:${JSON.stringify(type)}})
+      const user=auth.currentUser;
+      if(!user)return {ok:false,signedIn:false,message:"Sign in to NeoFind first."};
+      const prices={normal:25,rare:50,epic:100,neofind:200};
+      const labels={normal:"Normal Chest",rare:"Rare Chest",epic:"Epic Chest",neofind:"NeoFind Chest"};
+      const userRef=db.collection("users").doc(user.uid);
+      const receiptRef=userRef.collection("purchaseReceipts").doc();
+      const now=Date.now();
+      return await db.runTransaction(async tx=>{
+        const snap=await tx.get(userRef);
+        if(!snap.exists)throw new Error("USER_PROFILE_MISSING");
+        const data=snap.data()||{};
+        const balance=Math.max(0,Math.floor(Number(data.orbs||0)));
+        const tickets=Math.max(0,Math.floor(Number(data.shopTicketUses||0)));
+        const discountUses=Math.max(0,Math.floor(Number(data.shopDiscountUses||0)));
+        const storedDiscount=Math.max(0,Math.min(90,Math.floor(Number(data.shopDiscountPercent||0))));
+        const premiumActive=data.plan==="premium"?Number(data.premiumUntil||0)>now:data.plan==="gold"?Number(data.goldUntil||0)>now:(data.premium===true||Number(data.premiumUntil||0)>now||Number(data.goldUntil||0)>now);
+        const blackFriday=(now>=Date.UTC(2026,10,27)&&now<Date.UTC(2026,11,1))?20:0;
+        const premiumDiscount=premiumActive?50:0;
+        const useGiftDiscount=discountUses>0&&storedDiscount>Math.max(premiumDiscount,blackFriday);
+        const ticketUsed=tickets>0;
+        const discountPercent=ticketUsed?0:Math.max(premiumDiscount,blackFriday,useGiftDiscount?storedDiscount:0);
+        const chestType=${JSON.stringify(type)};
+        const costOrbs=ticketUsed?0:Math.ceil(prices[chestType]*(100-discountPercent)/100);
+        if(balance<costOrbs)throw new Error("NOT_ENOUGH_ORBS");
+        const inventory=Object.assign({normal:0,rare:0,epic:0,neofind:0},data.chestInventory||{});
+        inventory[chestType]=Math.max(0,Math.floor(Number(inventory[chestType]||0)))+1;
+        tx.set(userRef,{orbs:balance-costOrbs,chestInventory:inventory,lastShopPurchaseId:receiptRef.id,...(ticketUsed?{shopTicketUses:tickets-1}:{}),...(!ticketUsed&&useGiftDiscount?{shopDiscountUses:discountUses-1}:{})},{merge:true});
+        tx.set(receiptRef,{purchaseId:receiptRef.id,uid:user.uid,email:String(user.email||""),item:labels[chestType],itemType:"chest",costOrbs,originalCostOrbs:prices[chestType],ticketUsed,discountPercent,purchasedAt:firebase.firestore.FieldValue.serverTimestamp(),purchasedAtMs:now});
+        return {ok:true,item:labels[chestType],costOrbs,originalCostOrbs:prices[chestType],ticketUsed,discountPercent,purchaseId:receiptRef.id,orbs:balance-costOrbs,inventory};
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || data.ok !== true) return {ok:false,message:data.error==="NOT_ENOUGH_ORBS"?"Not enough Orbs for this chest.":data.error||"Purchase failed."};
-      return data;
     })()`);
-    if (result && result.ok) await awardNativeXp("browser_chest_" + type);
+    if(result&&result.ok)await awardNativeXp("browser_chest_"+type);
     return result;
-  } catch(error) {
-    return {ok:false,message:String(error && error.message || error).slice(0,300)};
+  }catch(error){
+    const message=String(error&&error.message||error);
+    return {ok:false,message:message.includes("NOT_ENOUGH_ORBS")?"Not enough Orbs for this chest.":message.slice(0,300)};
   }
 }
 
