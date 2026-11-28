@@ -526,3 +526,21 @@ body.neo-rainbow .chrome,body.neo-rainbow .sidebar{background:linear-gradient(12
 body.neo-gold-active #sideShop,body.neo-gold-active .native-shop-header{border-color:rgba(255,199,85,.55)}
 body.neo-gold-active .native-shop-overlay .native-shop-label{color:#f3c65d}
 body.neo-gold-active .native-shop-plan{border-color:rgba(255,199,85,.55);color:#ffdc83;background:rgba(255,190,45,.08)}
+
+/* GTA VI: Vice City event theme */
+body[data-theme="gta6"]{color-scheme:dark;--bg:#101a42;--panel:#17275a;--panel2:#26366e;--line:#6650a5;--text:#fff8f4;--muted:#e4c9e8}
+body[data-theme="gta6"] .chrome{background:linear-gradient(180deg,#168eea 0%,#5544b8 38%,#dc55a5 70%,#f4c84a 100%)}
+body[data-theme="gta6"] .sidebar{background:linear-gradient(180deg,#168eea 0%,#5544b8 38%,#dc55a5 70%,#f4c84a 100%);border-right-color:#ffffff55}
+body[data-theme="gta6"] .tab{background:#211d50cc;color:#fff}
+body[data-theme="gta6"] .tab.active{background:#38245f;border-color:#f5b5e5;box-shadow:inset 0 2px #ffd45c}
+body[data-theme="gta6"] .address-form{background:#101a42cc;border-color:#e9a6d7}
+body[data-theme="gta6"] .new-tab,body[data-theme="gta6"] .tool,body[data-theme="gta6"] .side-icon{color:#fff;background:#241e58aa;border-color:#ffffff35}
+body[data-theme="gta6"] .settings-card{background:linear-gradient(180deg,#17275a,#3a245e 58%,#5a315c);border-color:#e5a4d5}
+body[data-theme="gta6"] .settings-tab.selected{border-bottom-color:#ffd34e}
+body[data-theme="gta6"] .settings-select,body[data-theme="gta6"] .preset-button{background:#161b43;color:#fff;border-color:#8763b8}
+.gta-mission-board{display:grid;gap:9px;margin:12px 0 22px}
+.gta-mission{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px;border:1px solid #a45ca0;border-radius:12px;background:linear-gradient(110deg,#17275a,#38245e 65%,#6a345e)}
+.gta-mission strong,.gta-mission small{display:block}.gta-mission small{margin-top:4px;color:#f0d7ee;font-size:12px;line-height:1.4}
+.gta-mission-reward{color:#ffe27a;font-size:12px;font-weight:800;white-space:nowrap}
+.gta-mission button{white-space:nowrap}
+@media(max-width:600px){.gta-mission{grid-template-columns:1fr auto}.gta-mission button{grid-column:1/-1}}
