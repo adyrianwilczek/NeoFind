@@ -1403,7 +1403,9 @@ async function awardNativeXp(event, customEventId) {
 }
 async function getNativeShopState() {
   try {
-    const existingWc = await ensureShopBridge();\n    if (!existingWc) return { ok:true, signedIn:false };\n    return await executeShopBridge(`(async () => {
+    const existingWc = await ensureShopBridge();
+    if (!existingWc) return { ok:true, signedIn:false };
+    return await executeShopBridge(`(async () => {
       const user = auth.currentUser;
       if (!user) return { ok:true, signedIn:false };
       const snap = await db.collection("users").doc(user.uid).get();
