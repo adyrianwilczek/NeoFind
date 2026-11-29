@@ -1330,24 +1330,51 @@ ipcMain.handle("transfer:copy-code", async () => {
   catch (error) { return { ok: false, message: transferErrorMessage(error) }; }
 });
 
-/* Native Shop bridge: check only an already-open NeoFind tab.
-   Shop never creates a hidden window, navigates to login, or starts authentication. */
+/* Native Shop bridge: reuse the Firebase session from an already-open NeoFind tab.
+   It never creates a window, opens a login page, or signs the user in. */
 async function ensureShopBridge() {
   const candidates = Array.from(tabs.values()).filter(tab => {
     try {
       if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return false;
-      const url = String(tab.url || tab.view.webContents.getURL() || "");
+      const url = String(tab.view.webContents.getURL() || tab.url || "");
       return /^https:\/\/(?:www\.)?(?:app\.)?neofind\.pl\//i.test(url);
     } catch { return false; }
   });
+
   for (const tab of candidates) {
     const wc = tab.view.webContents;
-    for (let attempt = 0; attempt < 20; attempt++) {
+    for (let attempt = 0; attempt < 40; attempt++) {
       if (wc.isDestroyed()) break;
       try {
-        const ready = await wc.executeJavaScript(`() => typeof auth !== "undefined" && !!auth && typeof db !== "undefined" && typeof firebase !== "undefined"`);
-        if (ready) return wc;
-      } catch {}
+        const ready = await wc.executeJavaScript(`(() => {
+          if (!window.firebase || !Array.isArray(window.firebase.apps) || !window.firebase.apps.length) return false;
+          try {
+            window.auth = window.auth || window.firebase.auth();
+            window.db = window.db || window.firebase.firestore();
+            return !!window.auth && !!window.db && typeof window.auth.onAuthStateChanged === "function";
+          } catch (_) { return false; }
+        })()`);
+        if (ready) {
+          // Wait for Firebase to restore its existing persisted session. This only
+          // observes auth state; it does not call signIn or create credentials.
+          const settled = await wc.executeJavaScript(`(() => new Promise(resolve => {
+            if (!window.auth || typeof window.auth.onAuthStateChanged !== "function") return resolve(false);
+            let done = false;
+            let unsubscribe = null;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              try { if (unsubscribe) unsubscribe(); } catch (_) {}
+              resolve(true);
+            };
+            const timer = setTimeout(finish, 10000);
+            try { unsubscribe = window.auth.onAuthStateChanged(() => finish()); }
+            catch (_) { finish(); }
+          }))()`);
+          if (settled) return wc;
+        }
+      } catch (_) {}
       await new Promise(resolve => setTimeout(resolve, 250));
     }
   }
