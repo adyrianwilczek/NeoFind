@@ -1340,7 +1340,7 @@ async function ensureShopBridge() {
   const activeTab = tabs.get(activeTabId);
   if (activeTab && !activeTab.view.webContents.isDestroyed()) {
     const activeUrl = String(activeTab.url || activeTab.view.webContents.getURL() || "");
-    if (/^https:\/\/(www\\.)?neofind\\.pl\//i.test(activeUrl)) {
+    if (/^https:\/\/(?:www\.)?(?:app\.)?neofind\.pl\//i.test(activeUrl)) {
       const activeWc = activeTab.view.webContents;
       for (let attempt = 0; attempt < 30; attempt++) {
         if (activeWc.isDestroyed()) break;
