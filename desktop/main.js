@@ -1347,12 +1347,12 @@ async function ensureShopBridge() {
       if (wc.isDestroyed()) break;
       try {
         const ready = await wc.executeJavaScript(`(() => {
-          if (!window.firebase || !Array.isArray(window.firebase.apps) || !window.firebase.apps.length) return false;
-          try {
-            window.auth = window.auth || window.firebase.auth();
-            window.db = window.db || window.firebase.firestore();
-            return !!window.auth && !!window.db && typeof window.auth.onAuthStateChanged === "function";
-          } catch (_) { return false; }
+          // NeoFind initializes Firebase and exposes the existing instances itself.
+          // Do not call firebase.auth()/firestore() here: that can throw app/no-app
+          // when the page's Firebase initialization has not finished yet.
+          return !!window.auth && !!window.db &&
+            typeof window.auth.onAuthStateChanged === "function" &&
+            typeof window.db.collection === "function";
         })()`);
         if (ready) {
           // Wait for Firebase to restore its existing persisted session. This only
@@ -1386,10 +1386,10 @@ async function executeShopBridge(source) {
   // Expose the exact page instances as local bindings for every Shop operation.
   // This avoids relying on top-level lexical const bindings from the website's scripts.
   const wrappedSource = `(async () => {
+    const auth = window.auth;
+    const db = window.db;
     const firebase = window.firebase;
-    const auth = window.auth || (firebase && typeof firebase.auth === "function" ? firebase.auth() : null);
-    const db = window.db || (firebase && typeof firebase.firestore === "function" ? firebase.firestore() : null);
-    if (!auth || !db) throw new Error("NeoFind account services are not ready in the signed-in tab.");
+    if (!auth || !db || !firebase) throw new Error("NeoFind account services are not ready in the signed-in tab.");
     return await (${source});
   })()`;
   return wc.executeJavaScript(wrappedSource);
