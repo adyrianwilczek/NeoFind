@@ -1330,80 +1330,32 @@ ipcMain.handle("transfer:copy-code", async () => {
   catch (error) { return { ok: false, message: transferErrorMessage(error) }; }
 });
 
-/* Native Shop bridge. The hidden page shares the default persistent session with
-   NeoFind Browser tabs, so Firebase sees the same signed-in NeoFind account. */
-let shopAuthWindow = null;
-let shopBridgeReady = null;
+/* Native Shop bridge: check only an already-open NeoFind tab.
+   Shop never creates a hidden window, navigates to login, or starts authentication. */
 async function ensureShopBridge() {
-  // Prefer the active NeoFind tab: its Firebase Auth instance is the same one
-  // the user just signed into, so Shop never reads a stale hidden-window session.
-  const activeTab = tabs.get(activeTabId);
-  if (activeTab && !activeTab.view.webContents.isDestroyed()) {
-    const activeUrl = String(activeTab.url || activeTab.view.webContents.getURL() || "");
-    if (/^https:\/\/(?:www\.)?(?:app\.)?neofind\.pl\//i.test(activeUrl)) {
-      const activeWc = activeTab.view.webContents;
-      for (let attempt = 0; attempt < 30; attempt++) {
-        if (activeWc.isDestroyed()) break;
-        try {
-          const ready = await activeWc.executeJavaScript(`() => typeof auth !== "undefined" && typeof db !== "undefined" && typeof firebase !== "undefined"`);
-          if (ready) return activeWc;
-        } catch {}
-        await new Promise(resolve => setTimeout(resolve, 300));
-      }
+  const candidates = Array.from(tabs.values()).filter(tab => {
+    try {
+      if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return false;
+      const url = String(tab.url || tab.view.webContents.getURL() || "");
+      return /^https:\/\/(?:www\.)?(?:app\.)?neofind\.pl\//i.test(url);
+    } catch { return false; }
+  });
+  for (const tab of candidates) {
+    const wc = tab.view.webContents;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (wc.isDestroyed()) break;
+      try {
+        const ready = await wc.executeJavaScript(`() => typeof auth !== "undefined" && !!auth && typeof db !== "undefined" && typeof firebase !== "undefined"`);
+        if (ready) return wc;
+      } catch {}
+      await new Promise(resolve => setTimeout(resolve, 250));
     }
   }
-  if (shopBridgeReady) return shopBridgeReady;
-  shopBridgeReady = (async () => {
-    if (!shopAuthWindow || shopAuthWindow.isDestroyed()) {
-      shopAuthWindow = new BrowserWindow({
-        show: false,
-        width: 900,
-        height: 700,
-        webPreferences: {
-          session: session.defaultSession,
-          nodeIntegration: false,
-          contextIsolation: true,
-          sandbox: true
-        }
-      });
-      shopAuthWindow.on("closed", () => { shopAuthWindow = null; shopBridgeReady = null; });
-      await shopAuthWindow.loadURL(HOME_URL);
-    }
-    const wc = shopAuthWindow.webContents;
-    for (let attempt = 0; attempt < 40; attempt++) {
-      if (wc.isDestroyed()) throw new Error("Shop session closed.");
-      try {
-        const ready = await wc.executeJavaScript(`(() => typeof auth !== "undefined" && typeof db !== "undefined" && typeof firebase !== "undefined" && typeof redeemCode === "function")()`);
-        if (ready) break;
-      } catch {}
-      if (attempt === 39) throw new Error("NeoFind account services did not finish loading.");
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    await wc.executeJavaScript(`window.__neoShopWaitForAuth = function(timeoutMs) {
-      return new Promise(resolve => {
-        if (typeof auth === "undefined" || !auth || typeof auth.onAuthStateChanged !== "function") return resolve(null);
-        let settled = false, unsubscribe = null;
-        const finish = user => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          try { if (unsubscribe) unsubscribe(); } catch {}
-          resolve(user || null);
-        };
-        const timer = setTimeout(() => finish(auth.currentUser || null), Math.max(1000, Number(timeoutMs) || 15000));
-        try { unsubscribe = auth.onAuthStateChanged(user => finish(user)); if (auth.currentUser) finish(auth.currentUser); }
-        catch (error) { finish(null); }
-      });
-    };`);
-    return wc;
-  })();
-  try { return await shopBridgeReady; }
-  catch (error) { shopBridgeReady = null; throw error; }
+  return null;
 }
 async function executeShopBridge(source) {
   const wc = await ensureShopBridge();
-  // Wait for Firebase to restore the persisted account before XP/shop operations.
-  await wc.executeJavaScript(`window.__neoShopWaitForAuth(15000)`);
+  if (!wc) throw new Error("Open an existing NeoFind tab to check your account session.");
   return wc.executeJavaScript(source);
 }
 async function awardNativeXp(event, customEventId) {
@@ -1451,7 +1403,7 @@ async function awardNativeXp(event, customEventId) {
 }
 async function getNativeShopState() {
   try {
-    return await executeShopBridge(`(async () => {
+    const existingWc = await ensureShopBridge();\n    if (!existingWc) return { ok:true, signedIn:false };\n    return await executeShopBridge(`(async () => {
       const user = auth.currentUser;
       if (!user) return { ok:true, signedIn:false };
       const snap = await db.collection("users").doc(user.uid).get();
