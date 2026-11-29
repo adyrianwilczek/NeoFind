@@ -1382,8 +1382,17 @@ async function ensureShopBridge() {
 }
 async function executeShopBridge(source) {
   const wc = await ensureShopBridge();
-  if (!wc) throw new Error("Open an existing NeoFind tab to check your account session.");
-  return wc.executeJavaScript(source);
+  if (!wc) throw new Error("No open NeoFind tab with an initialized account session was found.");
+  // Expose the exact page instances as local bindings for every Shop operation.
+  // This avoids relying on top-level lexical const bindings from the website's scripts.
+  const wrappedSource = `(async () => {
+    const firebase = window.firebase;
+    const auth = window.auth || (firebase && typeof firebase.auth === "function" ? firebase.auth() : null);
+    const db = window.db || (firebase && typeof firebase.firestore === "function" ? firebase.firestore() : null);
+    if (!auth || !db) throw new Error("NeoFind account services are not ready in the signed-in tab.");
+    return await (${source});
+  })()`;
+  return wc.executeJavaScript(wrappedSource);
 }
 async function awardNativeXp(event, customEventId) {
   const rewards = {
