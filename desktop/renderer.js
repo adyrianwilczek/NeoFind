@@ -1253,7 +1253,6 @@ const languageText = {
   "Sunset": ["Zachód słońca", "Atardecer"], "Warm evening colors": ["Ciepłe wieczorne kolory", "Colores cálidos del atardecer"],
   "Beach": ["Plaża", "Playa"], "Sea and sand": ["Morze i piasek", "Mar y arena"],
   "Sky": ["Niebo", "Cielo"], "Open blue sky": ["Błękitne niebo", "Cielo azul abierto"],
-  "Halloween": ["Halloween", "Halloween"], "Autumn night": ["Jesienna noc", "Noche otoñal"],
   "Custom background": ["Własne tło", "Fondo personalizado"],
   "Importing your own image is a NeoFind Premium feature. Premium account verification is not connected to this browser build yet.": ["Import własnego obrazu będzie funkcją NeoFind Premium. Weryfikacja konta Premium nie jest jeszcze podłączona w tej wersji przeglądarki.", "Importar tu propia imagen será una función de NeoFind Premium. La verificación Premium aún no está conectada en esta versión del navegador."],
   "Browser theme": ["Motyw przeglądarki", "Tema del navegador"],
