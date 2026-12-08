@@ -778,6 +778,25 @@ document.querySelectorAll("[data-shop-buy]").forEach(button => {
   else setNativeShopStatus("Connected to your NeoFind account.");
 }
 
+
+const nativeAdventOverlay=document.getElementById("nativeAdventCalendarOverlay");
+const nativeAdventRewards=["5 Orbs","8 Orbs","2 Spins","Normal Chest","Rare Chest","25 Orbs","15 Orbs","1 Spin","Normal Chest","30 Orbs","2 Spins","Rare Chest","25 Orbs","Rare Chest","2 Normal Chests","50 Orbs","2 Spins","NeoFind Chest","Epic Chest","75 Orbs","3 Spins","NeoFind Chest","Christmas Present","Gold · 2 months + Snowman Badge + Present"];
+function setNativeAdventStatus(message,isError=false){const n=document.getElementById("nativeAdventCalendarStatus");if(n){n.textContent=message;n.style.color=isError?"#ff8b8b":"";}}
+function renderNativeAdventCalendar(state){
+ const grid=document.getElementById("nativeAdventCalendarGrid");if(!grid)return;const claimed=new Set(state.claimedDays||[]),today=Number(state.currentDay||0);grid.innerHTML="";
+ for(let day=1;day<=24;day++){const b=document.createElement("button"),done=claimed.has(day),locked=day>today;b.type="button";b.className="native-advent-day "+(done?"claimed":locked?"locked":"available");b.disabled=done||locked;const n=document.createElement("strong"),s=document.createElement("small");n.textContent=done?"✓":String(day).padStart(2,"0");s.textContent=done?"CLAIMED":locked?"LOCKED":nativeAdventRewards[day-1];b.append(n,s);if(!done&&!locked)b.addEventListener("click",()=>claimNativeAdventDay(day,b));grid.append(b);}
+ const p=document.getElementById("nativeAdventOpenPresent");p.textContent="Open present ×"+Number(state.presents||0);p.disabled=Number(state.presents||0)<1;
+}
+async function refreshNativeAdventCalendar(){setNativeAdventStatus("Synchronizing calendar…");const s=await window.neoBrowser.getAdventCalendar("state");if(!s||!s.ok){setNativeAdventStatus(s&&s.error==="NOT_SIGNED_IN"?"Sign in to NeoFind in an open tab first.":s&&s.error||"Could not load calendar.",true);return;}renderNativeAdventCalendar(s);setNativeAdventStatus("Calendar synchronized. Unlocked days can be claimed once.");}
+async function claimNativeAdventDay(day,button){button.disabled=true;const r=await window.neoBrowser.getAdventCalendar("claim",day);if(!r||!r.ok)setNativeAdventStatus(r&&r.error||"Could not claim this gift.",true);else{const v=r.reward||{},a=[];if(v.orbs)a.push("+"+v.orbs+" Orbs");if(v.spins)a.push("+"+v.spins+" bonus spins");if(v.chest)a.push((v.count||1)+" × "+v.chest+" chest");if(v.present)a.push("Christmas Present");if(v.goldDays)a.push("Gold for 2 months");if(v.badge)a.push("Snowman Badge");setNativeAdventStatus("Day "+day+" claimed: "+a.join(" · "));}await refreshNativeAdventCalendar();await refreshNativeShop();}
+async function openNativeAdventPresent(){const b=document.getElementById("nativeAdventOpenPresent");b.disabled=true;const r=await window.neoBrowser.getAdventCalendar("open_present");if(r&&r.ok){setNativeAdventStatus("Christmas Present opened: "+r.drop+"!");await refreshNativeAdventCalendar();await refreshNativeShop();}else setNativeAdventStatus(r&&r.error||"Could not open present.",true);}
+function openNativeAdventCalendar(){nativeAdventOverlay.classList.remove("hidden");window.neoSetModalOpen("native-advent",true);refreshNativeAdventCalendar();}
+function closeNativeAdventCalendar(){nativeAdventOverlay.classList.add("hidden");window.neoSetModalOpen("native-advent",false);}
+document.getElementById("nativeAdventCalendarButton").addEventListener("click",openNativeAdventCalendar);
+document.getElementById("closeNativeAdventCalendar").addEventListener("click",closeNativeAdventCalendar);
+nativeAdventOverlay.addEventListener("click",e=>{if(e.target===nativeAdventOverlay)closeNativeAdventCalendar();});
+document.getElementById("nativeAdventOpenPresent").addEventListener("click",openNativeAdventPresent);
+
 const slotMachineSpinButton=document.getElementById("slotMachineSpin");
 const slotMachineReels=Array.from(document.querySelectorAll(".slot-reel"));
 function launchSlotJackpotConfetti(){

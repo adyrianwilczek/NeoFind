@@ -838,18 +838,23 @@ service cloud.firestore {
             : (resource.data.get('premium', false) == true
               || resource.data.get('premiumUntil', 0) > nowMs()
               || resource.data.get('goldUntil', 0) > nowMs());
-        let maxUses = premiumActive ? 5 : 1;
+        let baseLimit = premiumActive ? 5 : 1;
+        let oldBonus = resource.data.get('bonusSlotSpins', 0);
+        let newBonus = request.resource.data.get('bonusSlotSpins', oldBonus);
+        let bonusUsed = oldUses >= baseLimit;
+        let maxUses = baseLimit + oldBonus;
         let oldInv = resource.data.get('chestInventory', {});
         let newInv = request.resource.data.get('chestInventory', {});
         let reward = request.resource.data.get('lastSlotMachineReward', '');
         return isOwner(userId)
           && changedKeys().hasOnly([
             'slotMachineDay', 'slotMachineUses', 'lastSlotMachineReward',
-            'orbs', 'chestInventory', 'email'
+            'bonusSlotSpins', 'orbs', 'chestInventory', 'email'
           ])
           && request.resource.data.slotMachineDay == utcDay()
           && request.resource.data.slotMachineUses == oldUses + 1
           && request.resource.data.slotMachineUses <= maxUses
+          && (bonusUsed ? newBonus == oldBonus - 1 : newBonus == oldBonus)
           && reward is string
           && reward in ['orbs', 'normal', 'rare', 'epic', 'neofind', 'none']
           && orbsValid()

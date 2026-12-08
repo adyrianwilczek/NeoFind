@@ -1460,7 +1460,8 @@ async function getNativeShopState() {
         orbs:Math.max(0, Math.floor(Number(data.orbs || 0))),
         premium, gold, plan:gold ? "gold" : premium ? "premium" : "free", premiumUntil, goldUntil, goldPrice:2500,
         slotMachineUses:Number(data.slotMachineDay || -1) === Math.floor(Date.now()/86400000) ? Math.max(0,Math.floor(Number(data.slotMachineUses || 0))) : 0,
-        slotMachineLimit:(premium || gold) ? 5 : 1,
+        slotMachineLimit:((premium || gold) ? 5 : 1) + Math.max(0,Math.floor(Number(data.bonusSlotSpins || 0))),
+        bonusSlotSpins:Math.max(0,Math.floor(Number(data.bonusSlotSpins || 0))),
         premiumPrice:typeof getNeoFindPremiumOrbPrice === "function" ? getNeoFindPremiumOrbPrice() : 1000,
         tickets:Math.max(0, Math.floor(Number(data.shopTicketUses || 0))),
         discountPercent:Math.max(0, Math.min(90, Math.floor(Number(data.shopDiscountPercent || 0)))),
@@ -1588,8 +1589,11 @@ async function spinNativeShopSlotMachine() {
         const data = snap.exists ? snap.data() : {};
         const premium = data.plan === "premium" ? Number(data.premiumUntil || 0) > Date.now() : data.plan === "gold" ? Number(data.goldUntil || 0) > Date.now() : (data.premium === true || Number(data.premiumUntil || 0) > Date.now() || Number(data.goldUntil || 0) > Date.now());
         const oldUses = Number(data.slotMachineDay || -1) === spinDay ? Math.max(0,Math.floor(Number(data.slotMachineUses || 0))) : 0;
-        const limit = premium ? 5 : 1;
-        if (oldUses >= limit) throw new Error("DAILY_LIMIT");
+        const baseLimit = premium ? 5 : 1;
+        const bonusSpins = Math.max(0,Math.floor(Number(data.bonusSlotSpins || 0)));
+        const useBonusSpin = oldUses >= baseLimit;
+        const limit = baseLimit + bonusSpins;
+        if (oldUses >= limit || (useBonusSpin && bonusSpins < 1)) throw new Error("DAILY_LIMIT");
         const currentOrbs = Math.max(0,Math.floor(Number(data.orbs || 0)));
         const inventory = Object.assign({normal:0,rare:0,epic:0,neofind:0},data.chestInventory || {});
         let newOrbs = currentOrbs;
@@ -1598,6 +1602,7 @@ async function spinNativeShopSlotMachine() {
         transaction.set(userRef,{
           slotMachineDay:spinDay,
           slotMachineUses:oldUses+1,
+          ...(useBonusSpin ? {bonusSlotSpins:bonusSpins-1} : {}),
           lastSlotMachineReward:reward,
           ...(reward === "orbs" ? {orbs:newOrbs} : {}),
           ...( ["normal","rare","epic","neofind"].includes(reward) ? {chestInventory:inventory} : {})
@@ -1753,6 +1758,16 @@ async function redeemNativeShopCode(code) {
   }
 }
 
+
+async function runNativeAdventCalendar(action,day){
+ try{return await executeShopBridge(`(async()=>{
+  const user=auth.currentUser;if(!user)return {ok:false,signedIn:false,error:"NOT_SIGNED_IN"};
+  const token=await user.getIdToken(),response=await fetch("https://us-central1-neofind-f8213.cloudfunctions.net/adventCalendar",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action:${JSON.stringify(action)},day:${JSON.stringify(day)}})});
+  const data=await response.json().catch(()=>({}));if(!response.ok||data.ok!==true)return {ok:false,error:data.error||"REQUEST_FAILED"};return data;
+ })()`);}catch(e){return {ok:false,error:String(e&&e.message||e).slice(0,240)};}
+}
+
+ipcMain.handle("shop:advent-calendar",(_event,action,day)=>runNativeAdventCalendar(action,day));
 ipcMain.handle("tabs:create", (_event, url, options) => { const id = openTab(url || HOME_URL, true, options || {}); if (!(options && options.private === true)) awardNativeXp("browser_new_tab"); return id; });
 ipcMain.handle("shop:get-state", () => getNativeShopState());
 ipcMain.handle("xp:award-browser-action", (_event, xpEvent) => {
