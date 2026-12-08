@@ -842,7 +842,7 @@ service cloud.firestore {
         let oldBonus = resource.data.get('bonusSlotSpins', 0);
         let newBonus = request.resource.data.get('bonusSlotSpins', oldBonus);
         let bonusUsed = oldUses >= baseLimit;
-        let maxUses = baseLimit + oldBonus;
+        let maxUses = math.max(baseLimit, oldUses) + oldBonus;
         let oldInv = resource.data.get('chestInventory', {});
         let newInv = request.resource.data.get('chestInventory', {});
         let reward = request.resource.data.get('lastSlotMachineReward', '');
@@ -854,6 +854,8 @@ service cloud.firestore {
           && request.resource.data.slotMachineDay == utcDay()
           && request.resource.data.slotMachineUses == oldUses + 1
           && request.resource.data.slotMachineUses <= maxUses
+          && oldBonus is int && oldBonus >= 0
+          && newBonus is int && newBonus >= 0
           && (bonusUsed ? newBonus == oldBonus - 1 : newBonus == oldBonus)
           && reward is string
           && reward in ['orbs', 'normal', 'rare', 'epic', 'neofind', 'none']

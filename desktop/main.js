@@ -1460,7 +1460,7 @@ async function getNativeShopState() {
         orbs:Math.max(0, Math.floor(Number(data.orbs || 0))),
         premium, gold, plan:gold ? "gold" : premium ? "premium" : "free", premiumUntil, goldUntil, goldPrice:2500,
         slotMachineUses:Number(data.slotMachineDay || -1) === Math.floor(Date.now()/86400000) ? Math.max(0,Math.floor(Number(data.slotMachineUses || 0))) : 0,
-        slotMachineLimit:((premium || gold) ? 5 : 1) + Math.max(0,Math.floor(Number(data.bonusSlotSpins || 0))),
+        slotMachineLimit:Math.max((premium || gold) ? 5 : 1, Number(data.slotMachineDay || -1) === Math.floor(Date.now()/86400000) ? Math.max(0,Math.floor(Number(data.slotMachineUses || 0))) : 0) + Math.max(0,Math.floor(Number(data.bonusSlotSpins || 0))),
         bonusSlotSpins:Math.max(0,Math.floor(Number(data.bonusSlotSpins || 0))),
         premiumPrice:typeof getNeoFindPremiumOrbPrice === "function" ? getNeoFindPremiumOrbPrice() : 1000,
         tickets:Math.max(0, Math.floor(Number(data.shopTicketUses || 0))),
@@ -1592,7 +1592,7 @@ async function spinNativeShopSlotMachine() {
         const baseLimit = premium ? 5 : 1;
         const bonusSpins = Math.max(0,Math.floor(Number(data.bonusSlotSpins || 0)));
         const useBonusSpin = oldUses >= baseLimit;
-        const limit = baseLimit + bonusSpins;
+        const limit = Math.max(baseLimit,oldUses) + bonusSpins;
         if (oldUses >= limit || (useBonusSpin && bonusSpins < 1)) throw new Error("DAILY_LIMIT");
         const currentOrbs = Math.max(0,Math.floor(Number(data.orbs || 0)));
         const inventory = Object.assign({normal:0,rare:0,epic:0,neofind:0},data.chestInventory || {});
