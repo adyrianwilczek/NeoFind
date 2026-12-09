@@ -4515,14 +4515,15 @@ function startAnnouncementListeners(user){
     // Global announcements are copied to the user's Firestore notification list.
     // This makes them persistent for that user after their next visit/login.
     announcementsGlobalUnsubscribe = db.collection("announcements").onSnapshot(async snap => {
-        // jeden odczyt listy użytkownika zamiast osobnego get() dla każdego ogłoszenia
-        const mine = await personalRef.get();
-        const seenIds = new Set(mine.docs.map(d => d.id));
+        // Never overwrite an existing personal copy: it may be a deletion
+        // tombstone (hidden:true). A stale snapshot must not resurrect it.
         for(const doc of snap.docs){
             const a = doc.data();
             const seenRef = personalRef.doc("global_" + doc.id);
-            if(!seenIds.has(seenRef.id)){
-                await seenRef.set({
+            await db.runTransaction(async transaction => {
+                const existing = await transaction.get(seenRef);
+                if(existing.exists) return;
+                transaction.set(seenRef, {
                     title:a.title || "Announcement",
                     body:a.body || "",
                     type:"admin",
@@ -4530,7 +4531,7 @@ function startAnnouncementListeners(user){
                     createdAt:a.createdAt || firebase.firestore.FieldValue.serverTimestamp(),
                     read:false
                 });
-            }
+            });
         }
         if(document.getElementById("announcementsBox")?.style.display === "block") renderAnnouncements();
     });
