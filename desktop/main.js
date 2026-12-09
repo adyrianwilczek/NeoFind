@@ -1336,49 +1336,46 @@ async function ensureShopBridge() {
   const candidates = Array.from(tabs.values()).filter(tab => {
     try {
       if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return false;
-      const url = String(tab.view.webContents.getURL() || tab.url || "");
-      return /^https:\/\/(?:www\.)?(?:app\.)?neofind\.pl\//i.test(url);
+      const rawUrl = String(tab.view.webContents.getURL() || tab.url || "");
+      const url = new URL(rawUrl);
+      return url.protocol === "https:" &&
+        ["neofind.pl","www.neofind.pl","app.neofind.pl"].includes(url.hostname.toLowerCase());
     } catch { return false; }
   });
-
+  let signedOutFallback = null;
   for (const tab of candidates) {
     const wc = tab.view.webContents;
     for (let attempt = 0; attempt < 40; attempt++) {
       if (wc.isDestroyed()) break;
       try {
-        const ready = await wc.executeJavaScript(`(() => {
-          // NeoFind initializes Firebase and exposes the existing instances itself.
-          // Do not call firebase.auth()/firestore() here: that can throw app/no-app
-          // when the page's Firebase initialization has not finished yet.
-          return !!window.auth && !!window.db &&
-            typeof window.auth.onAuthStateChanged === "function" &&
-            typeof window.db.collection === "function";
-        })()`);
+        const ready = await wc.executeJavaScript(`(() => !!window.auth && !!window.db &&
+          typeof window.auth.onAuthStateChanged === "function" &&
+          typeof window.db.collection === "function")()`);
         if (ready) {
-          // Wait for Firebase to restore its existing persisted session. This only
-          // observes auth state; it does not call signIn or create credentials.
-          const settled = await wc.executeJavaScript(`(() => new Promise(resolve => {
-            if (!window.auth || typeof window.auth.onAuthStateChanged !== "function") return resolve(false);
-            let done = false;
-            let unsubscribe = null;
-            const finish = () => {
-              if (done) return;
-              done = true;
+          const signedIn = await wc.executeJavaScript(`(() => new Promise(resolve => {
+            const auth = window.auth;
+            if (!auth || typeof auth.onAuthStateChanged !== "function") return resolve(false);
+            let finished = false, unsubscribe = null;
+            const finish = user => {
+              if (finished) return;
+              finished = true;
               clearTimeout(timer);
               try { if (unsubscribe) unsubscribe(); } catch (_) {}
-              resolve(true);
+              resolve(!!user);
             };
-            const timer = setTimeout(finish, 10000);
-            try { unsubscribe = window.auth.onAuthStateChanged(() => finish()); }
-            catch (_) { finish(); }
+            const timer = setTimeout(() => finish(auth.currentUser), 12000);
+            try { unsubscribe = auth.onAuthStateChanged(user => finish(user)); }
+            catch (_) { finish(auth.currentUser); }
           }))()`);
-          if (settled) return wc;
+          if (signedIn) return wc;
+          if (!signedOutFallback) signedOutFallback = wc;
+          break;
         }
       } catch (_) {}
       await new Promise(resolve => setTimeout(resolve, 250));
     }
   }
-  return null;
+  return signedOutFallback;
 }
 async function executeShopBridge(source) {
   const wc = await ensureShopBridge();
@@ -1639,6 +1636,9 @@ async function buyNativeShopPremium() {
       const result = await db.runTransaction(async transaction => {
         const userSnap = await transaction.get(userRef);
         const configSnap = await transaction.get(ownerConfigRef);
+        const ownerSnap = await transaction.get(ownerRef);
+        if (!userSnap.exists) throw new Error("USER_PROFILE_MISSING");
+        if (!ownerSnap.exists) throw new Error("OWNER_PROFILE_MISSING");
         const verifiedOwnerUid = configSnap.exists ? String(configSnap.data().uid || "") : "";
         if (!verifiedOwnerUid || verifiedOwnerUid !== ownerUid) throw new Error("OWNER_ACCOUNT_NOT_INITIALIZED");
         const data = userSnap.exists ? userSnap.data() : {};
@@ -1668,6 +1668,8 @@ async function buyNativeShopPremium() {
       NOT_ENOUGH_ORBS:"Not enough Orbs for Premium.",
       PREMIUM_ACTIVE:"You already have active Premium.",
       OWNER_ACCOUNT_NOT_INITIALIZED:"NeoFind owner account is not initialized.",
+      OWNER_PROFILE_MISSING:"NeoFind owner profile is missing. Contact support.",
+      USER_PROFILE_MISSING:"Your NeoFind account profile is not ready yet. Refresh and try again.",
       OWNER_CANNOT_BUY_PREMIUM:"The owner account already has Premium privileges."
     };
     return {ok:false,message:known[message] || message.slice(0,300)};
@@ -1693,6 +1695,9 @@ async function buyNativeShopGold() {
       const result = await db.runTransaction(async transaction => {
         const userSnap = await transaction.get(userRef);
         const configSnap = await transaction.get(ownerConfigRef);
+        const ownerSnap = await transaction.get(ownerRef);
+        if (!userSnap.exists) throw new Error("USER_PROFILE_MISSING");
+        if (!ownerSnap.exists) throw new Error("OWNER_PROFILE_MISSING");
         const verifiedOwnerUid = configSnap.exists ? String(configSnap.data().uid || "") : "";
         if (!verifiedOwnerUid || verifiedOwnerUid !== ownerUid) throw new Error("OWNER_ACCOUNT_NOT_INITIALIZED");
         const data = userSnap.exists ? userSnap.data() : {};
@@ -1723,6 +1728,8 @@ async function buyNativeShopGold() {
       PREMIUM_ACTIVE:"You already have active Premium.",
       GOLD_ACTIVE:"You already have active Gold.",
       OWNER_ACCOUNT_NOT_INITIALIZED:"NeoFind owner account is not initialized.",
+      OWNER_PROFILE_MISSING:"NeoFind owner profile is missing. Contact support.",
+      USER_PROFILE_MISSING:"Your NeoFind account profile is not ready yet. Refresh and try again.",
       OWNER_CANNOT_BUY_PREMIUM:"The owner account already has Gold privileges."
     };
     return {ok:false,message:known[message] || message.slice(0,300)};

@@ -674,6 +674,7 @@ const slotChestSvg={normal:'<svg viewBox="0 0 64 64"><path d="M9 25 14 12h36l5 1
 const slotOrbSvg='<svg viewBox="0 0 100 100"><defs><radialGradient id="slotOrbGradient" cx="30%" cy="25%"><stop stop-color="#fff"/><stop offset=".2" stop-color="#b9faff"/><stop offset=".6" stop-color="#438cff"/><stop offset="1" stop-color="#172caa"/></radialGradient></defs><circle cx="50" cy="50" r="39" fill="url(#slotOrbGradient)" stroke="#8ceaff" stroke-width="3"/><ellipse cx="37" cy="31" rx="12" ry="7" fill="#fff" opacity=".75"/></svg>';
 const slotMachineSymbols={orbs:{svg:slotOrbSvg,label:"ORBS"},normal:{svg:slotChestSvg.normal,label:"NORMAL"},rare:{svg:slotChestSvg.rare,label:"RARE"},epic:{svg:slotChestSvg.epic,label:"EPIC"},neofind:{svg:slotChestSvg.neofind,label:"NEOFIND"},blank:{svg:'<span class="slot-empty-mark">?</span>',label:"EMPTY"}};
 let nativeShopState = null;
+let nativeShopLoginPoll = null;
 window.neoBrowser.getShopState().then(state => {
   setBrowserGoldThemeAccess(!!(state && state.ok && state.signedIn && state.gold));
 }).catch(() => setBrowserGoldThemeAccess(false));
@@ -681,7 +682,12 @@ function setNativeShopStatus(message, error=false) {
   nativeShopStatus.textContent = message;
   nativeShopStatus.style.color = error ? "#ff9292" : "";
 }
+function stopNativeShopLoginPoll() {
+  if (nativeShopLoginPoll) clearInterval(nativeShopLoginPoll);
+  nativeShopLoginPoll = null;
+}
 function closeNativeShop() {
+  stopNativeShopLoginPoll();
   nativeShopOverlay.classList.add("hidden");
   window.neoSetModalOpen("native-shop", false);
 }
@@ -836,20 +842,40 @@ async function refreshNativeShop() {
   setNativeShopStatus("Syncing your NeoFind account…");
   const state = await window.neoBrowser.getShopState();
   renderNativeShop(state);
+  if (state && state.signedIn) stopNativeShopLoginPoll();
   await refreshNativeShopGifts();
+  return state;
+}
+function startNativeShopLoginPoll() {
+  stopNativeShopLoginPoll();
+  nativeShopLoginPoll = setInterval(async () => {
+    if (nativeShopOverlay.classList.contains("hidden")) { stopNativeShopLoginPoll(); return; }
+    try {
+      const state = await window.neoBrowser.getShopState();
+      if (state && state.signedIn) {
+        stopNativeShopLoginPoll();
+        renderNativeShop(state);
+        await refreshNativeShopGifts();
+        setNativeShopStatus("Connected to your NeoFind account.");
+      }
+    } catch (_) {}
+  }, 2200);
 }
 async function openNativeShop() {
   nativeShopOverlay.classList.remove("hidden");
   window.neoSetModalOpen("native-shop", true);
-  await refreshNativeShop();
+  const state = await refreshNativeShop();
+  if (!state || !state.signedIn) startNativeShopLoginPoll();
 }
 document.getElementById("sideShop").addEventListener("click", openNativeShop);
 document.getElementById("closeNativeShop").addEventListener("click", closeNativeShop);
 document.getElementById("nativeShopRefresh").addEventListener("click", refreshNativeShop);
 nativeShopOverlay.addEventListener("click", event => { if (event.target === nativeShopOverlay) closeNativeShop(); });
 document.getElementById("nativeShopSignInButton").addEventListener("click", async () => {
-  closeNativeShop();
-  await window.neoBrowser.openShopSignIn();
+  setNativeShopStatus("Sign in in the NeoFind tab that just opened. This Shop will connect automatically.");
+  const result = await window.neoBrowser.openShopSignIn();
+  if (!result || !result.ok) setNativeShopStatus("Could not open NeoFind sign-in. Try again.", true);
+  else startNativeShopLoginPoll();
 });
 document.querySelectorAll("[data-shop-buy]").forEach(button => button.addEventListener("click", async () => {
   const type = button.dataset.shopBuy;

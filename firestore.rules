@@ -400,7 +400,7 @@ service cloud.firestore {
     match /users/{userId} {
       function economyKeys() {
         return [
-          'orbs', 'premium', 'premiumUntil',
+          'orbs', 'premium', 'premiumUntil', 'gold', 'goldUntil', 'plan', 'bonusSlotSpins', 'christmasPresents',
           'dailyChestDate', 'lastChestAt', 'lastDailyChestReward',
           'missionDay', 'missionClaims', 'lastAdminOrbGrant',
           'chestInventory', 'lastChestReward', 'lastAdminChestGrant',
@@ -842,7 +842,7 @@ service cloud.firestore {
         let oldBonus = resource.data.get('bonusSlotSpins', 0);
         let newBonus = request.resource.data.get('bonusSlotSpins', oldBonus);
         let bonusUsed = oldUses >= baseLimit;
-        let maxUses = math.max(baseLimit, oldUses) + oldBonus;
+        let maxUses = (baseLimit > oldUses ? baseLimit : oldUses) + oldBonus;
         let oldInv = resource.data.get('chestInventory', {});
         let newInv = request.resource.data.get('chestInventory', {});
         let reward = request.resource.data.get('lastSlotMachineReward', '');
@@ -918,13 +918,12 @@ service cloud.firestore {
           && request.resource.data.plan == (isGold ? 'gold' : 'premium')
           && request.resource.data.get('premium', false) == !isGold
           && request.resource.data.get('gold', false) == isGold
-          && (isGold
-            ? !(resource.data.get('plan', '') == 'premium'
-                ? resource.data.get('premiumUntil', 0) > nowMs()
-                : (resource.data.get('premium', false) == true || resource.data.get('premiumUntil', 0) > nowMs()))
-            : !(resource.data.get('plan', '') == 'gold'
-                ? resource.data.get('goldUntil', 0) > nowMs()
-                : (resource.data.get('gold', false) == true || resource.data.get('goldUntil', 0) > nowMs())))
+          && !(resource.data.get('plan', '') == 'premium'
+            ? resource.data.get('premiumUntil', 0) > nowMs()
+            : (resource.data.get('premium', false) == true || resource.data.get('premiumUntil', 0) > nowMs()))
+          && !(resource.data.get('plan', '') == 'gold'
+            ? resource.data.get('goldUntil', 0) > nowMs()
+            : (resource.data.get('gold', false) == true || resource.data.get('goldUntil', 0) > nowMs()))
           && activeUntil is int && activeUntil > nowMs()
           && activeUntil <= planBase + 30 * 86400000 + 600000
           && (isGold ? request.resource.data.get('premiumUntil', 0) == 0 : request.resource.data.get('goldUntil', 0) == 0)
@@ -1029,7 +1028,8 @@ service cloud.firestore {
           ])
           && request.resource.data.purchaseId == purchaseId
           && request.resource.data.uid == request.auth.uid
-          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.email is string
+          && request.resource.data.email.lower() == request.auth.token.email.lower()
           && request.resource.data.item is string
           && request.resource.data.itemType in ['chest', 'premium', 'gold']
           && request.resource.data.costOrbs is int

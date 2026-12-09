@@ -12815,7 +12815,11 @@ async function buyOrbChest(type) {
             const tickets = Math.max(0, Math.floor(Number(data.shopTicketUses || 0)));
             const discountUses = Math.max(0, Math.floor(Number(data.shopDiscountUses || 0)));
             const availableDiscount = Math.max(0, Math.min(90, Math.floor(Number(data.shopDiscountPercent || 0))));
-            const premiumActive = data.premium === true || Number(data.premiumUntil || 0) > Date.now();
+            const premiumActive = data.plan === "gold"
+                ? Number(data.goldUntil || 0) > Date.now()
+                : data.plan === "premium"
+                    ? Number(data.premiumUntil || 0) > Date.now()
+                    : (data.premium === true || Number(data.premiumUntil || 0) > Date.now() || Number(data.goldUntil || 0) > Date.now());
             const premiumDiscount = premiumActive ? 50 : 0;
             usedGiftDiscount = discountUses > 0 && availableDiscount > premiumDiscount;
             const inv = Object.assign({ normal: 0, rare: 0, epic: 0, neofind: 0 }, data.chestInventory || {});
@@ -13235,6 +13239,9 @@ async function buyPremiumWithOrbs() {
         const purchaseResult = await db.runTransaction(async transaction => {
             const snap = await transaction.get(ref);
             const configSnap = await transaction.get(ownerConfigRef);
+            const ownerSnap = await transaction.get(ownerRef);
+            if (!snap.exists) throw new Error("USER_PROFILE_MISSING");
+            if (!ownerSnap.exists) throw new Error("OWNER_PROFILE_MISSING");
             const verifiedOwnerUid = configSnap.exists ? String(configSnap.data().uid || "") : "";
             if (!verifiedOwnerUid || verifiedOwnerUid !== ownerUid) throw new Error("OWNER_ACCOUNT_NOT_INITIALIZED");
             const data = snap.exists ? snap.data() : {};
@@ -13268,6 +13275,8 @@ async function buyPremiumWithOrbs() {
         const messages = {
             NOT_ENOUGH_ORBS:"Not enough Orbs! Required: " + price + ".",
             OWNER_ACCOUNT_NOT_INITIALIZED:"The NeoFind owner account is not initialized yet. Please try again later.",
+            OWNER_PROFILE_MISSING:"The NeoFind owner profile is missing. Contact support.",
+            USER_PROFILE_MISSING:"Your NeoFind account profile is not ready yet. Refresh and try again.",
             OWNER_CANNOT_BUY_PREMIUM:"The owner account already has Premium privileges.",
             PREMIUM_ACTIVE:"You already have active Premium.",
             GOLD_ACTIVE:"You already have active Gold."
@@ -13297,6 +13306,9 @@ async function buyGoldWithOrbs() {
         const result = await db.runTransaction(async transaction => {
             const snap = await transaction.get(ref);
             const configSnap = await transaction.get(ownerConfigRef);
+            const ownerSnap = await transaction.get(ownerRef);
+            if (!snap.exists) throw new Error("USER_PROFILE_MISSING");
+            if (!ownerSnap.exists) throw new Error("OWNER_PROFILE_MISSING");
             if (!configSnap.exists || String(configSnap.data().uid || "") !== ownerUid) throw new Error("OWNER_ACCOUNT_NOT_INITIALIZED");
             const data = snap.exists ? snap.data() : {};
             if (data.plan === "premium" ? Number(data.premiumUntil || 0) > Date.now() : (data.premium === true || Number(data.premiumUntil || 0) > Date.now())) throw new Error("PREMIUM_ACTIVE");
@@ -13325,6 +13337,8 @@ async function buyGoldWithOrbs() {
             PREMIUM_ACTIVE:"You already have active Premium.",
             GOLD_ACTIVE:"You already have active Gold.",
             OWNER_ACCOUNT_NOT_INITIALIZED:"The NeoFind owner account is not initialized.",
+            OWNER_PROFILE_MISSING:"The NeoFind owner profile is missing. Contact support.",
+            USER_PROFILE_MISSING:"Your NeoFind account profile is not ready yet. Refresh and try again.",
             OWNER_CANNOT_BUY_GOLD:"The owner account already has Gold privileges."
         };
         console.error("Gold purchase failed:", error);
