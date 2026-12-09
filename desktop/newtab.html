@@ -169,7 +169,7 @@
   renderProvider();
   const backgroundKey="neofind.newTabBackground";
   function applyBackground(){
-    const allowed=["classic","mountains","sunset","beach","snow","sky","halloween"];
+    const allowed=["classic","mountains","sunset","beach","snow","sky"];
     const selected=allowed.includes(localStorage.getItem(backgroundKey))?localStorage.getItem(backgroundKey):"classic";
     document.body.dataset.newtabBackground=selected;
   }
