@@ -1667,6 +1667,7 @@ async function buyNativeShopPremium() {
     const known={
       NOT_ENOUGH_ORBS:"Not enough Orbs for Premium.",
       PREMIUM_ACTIVE:"You already have active Premium.",
+      GOLD_ACTIVE:"You already have active Gold.",
       OWNER_ACCOUNT_NOT_INITIALIZED:"NeoFind owner account is not initialized.",
       OWNER_PROFILE_MISSING:"NeoFind owner profile is missing. Contact support.",
       USER_PROFILE_MISSING:"Your NeoFind account profile is not ready yet. Refresh and try again.",
