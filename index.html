@@ -11361,7 +11361,31 @@ if (typeof auth !== 'undefined') {
         </body>`;
         window.stop();
         throw new Error("Rendered update page via URL parameter.");
-    }// --- NEOFIND CORPORATE INFORMATION CENTER (?p=about) ---
+    }// --- NEOFIND CREDITS PAGE (?p=credits) ---
+(function(){
+ const params=new URLSearchParams(location.search);
+ if(params.get("p")!=="credits") return;
+ const groups=[
+  ["Main Creator",["Adrian Wilkowski (CEO)"]],
+  ["Testers",["Joanna Wilkowska","Jakub","Claude","ChatGPT"]],
+  ["Coding",["Adrian Wilkowski (CEO)","ChatGPT","Claude"]],
+  ["Ideas",["Adrian Wilkowski","Joanna Wilkowska","Michał Wilkowski","Kuba"]],
+  ["NeoAI testers",["Joanna Wilkowska","Adrian Wilkowski (CEO)"]],
+  ["Main Browser creators",["Adrian Wilkowski (CEO)","Claude","ChatGPT"]],
+  ["Main Page creators",["Adrian Wilkowski (CEO)","ChatGPT"]],
+  ["Security Tester",["Michał Wilkowski","Claude"]],
+  ["Browser Testers",["Joanna Wilkowska","Adrian Wilkowski (CEO)","ChatGPT"]],
+  ["Page Testers",["Joanna Wilkowska","Adrian Wilkowski (CEO)"]],
+  ["Main Economy Testers",["Joanna Wilkowska","Kuba","Adrian Wilkowski (CEO)","ChatGPT","Claude"]],
+  ["Special thanks to",["Joanna Wilkowska","Claude"]]
+ ];
+ const cards=groups.map(g=>'<article class="credit-card"><h2>'+g[0]+'</h2><ul>'+g[1].map(n=>'<li>'+n+'</li>').join("")+'</ul></article>').join("");
+ document.title="Credits | NeoFind";
+ document.documentElement.innerHTML='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Credits | NeoFind</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 15% 0%,#123b55 0,transparent 42%),#07111f;color:#eaf7ff;font-family:Inter,Arial,sans-serif}.wrap{max-width:1100px;margin:auto;padding:34px 24px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid #ffffff20;padding-bottom:22px}.brand{font-size:23px;font-weight:800;color:#fff;text-decoration:none}.brand span{color:#00dff5}.back{color:#9edff2;text-decoration:none;font-size:14px}.hero{text-align:center;padding:55px 0 34px}.eyebrow{color:#00dff5;text-transform:uppercase;letter-spacing:3px;font-size:11px;font-weight:800}.hero h1{font-size:clamp(38px,7vw,64px);letter-spacing:-2px;margin:12px 0}.hero p{color:#9eb3c8;margin:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}.credit-card{padding:22px;border:1px solid #2b526b;border-radius:16px;background:linear-gradient(145deg,#12263a,#0d1b2b);box-shadow:0 12px 32px #0003}.credit-card h2{margin:0 0 15px;color:#67e7f5;font-size:17px}.credit-card ul{list-style:none;padding:0;margin:0}.credit-card li{padding:8px 0;border-top:1px solid #ffffff12;color:#d4e2ef;font-size:14px}.credit-card li:first-child{border-top:0}.bottom{text-align:center;color:#71869b;font-size:12px;padding-top:38px}@media(max-width:520px){.wrap{padding:20px 15px 40px}.top{align-items:flex-start}.hero{padding:42px 0 27px}}</style></head><body><div class="wrap"><header class="top"><a class="brand" href="/">Neo<span>Find</span></a><a class="back" href="/">← Back to NeoFind</a></header><section class="hero"><div class="eyebrow">The people behind the project</div><h1>Credits</h1><p>Thank you to everyone who helped build, test and shape NeoFind.</p></section><main class="grid">'+cards+'</main><footer class="bottom">NeoFind Group · Search. Connect. Discover.</footer></div></body></html>';
+ window.stop();
+ throw new Error("Rendered NeoFind Credits page.");
+})();
+// --- NEOFIND CORPORATE INFORMATION CENTER (?p=about) ---
 (function(){
  const params=new URLSearchParams(location.search);
  if(params.get("p")!=="about") return;
@@ -17165,7 +17189,7 @@ body.neo-marketing-mode #neoMarketingLanding{display:block!important;min-height:
   <nav class="edge-nav">
     <a class="edge-brand" href="https://neofind.pl/" aria-label="NeoFind home"><img src="icon_nobg.png" alt=""><span>NeoFind</span></a>
     <div class="edge-links">
-      <a href="#neoFeatures">Features</a><a href="?p=about">About</a><a href="https://neofind.pl/app/">Web app</a>
+      <a href="#neoFeatures">Features</a><a href="?p=about">About</a><a href="/?p=credits">Credits</a><a href="https://neofind.pl/app/">Web app</a>
       <a class="edge-nav-cta" href="https://github.com/adyrianwilczek/NeoFind/releases/download/main/NeoFind-Setup.exe">Download</a>
     </div>
   </nav>
@@ -17249,7 +17273,7 @@ body.neo-marketing-mode #neoMarketingLanding{display:block!important;min-height:
       <a class="edge-btn edge-btn-main" href="https://github.com/adyrianwilczek/NeoFind/releases/download/main/NeoFind-Setup.exe">Download for Windows ↓</a>
     </section>
   </main>
-  <footer class="edge-footer">NeoFind · Search. Connect. Discover. · <a href="/?p=credits" style="color:inherit;text-decoration:underline;text-underline-offset:3px">Credits</a></footer>
+  <footer class="edge-footer">NeoFind · Search. Connect. Discover. · <a href="/?p=credits" style="color:#9edff2;text-decoration:underline;text-underline-offset:3px">Credits</a></footer>
 </section>
 <script id="neoMarketingRouter">
 (function(){
