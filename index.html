@@ -8979,57 +8979,7 @@ function triggerCustomLockScreen(userEmail, blockReason) {
 
 
 
-<script id="neoFindCreditsRoute">
-(function(){
-  if(new URLSearchParams(location.search).get("p")!=="credits") return;
-  document.title="Credits | NeoFind";
-  document.body.innerHTML=`
-    <main class="nf-credits-page">
-      <a class="nf-credits-back" href="/">← Back to NeoFind</a>
-      <header class="nf-credits-header">
-        <div class="nf-credits-kicker">NEOFIND GROUP</div>
-        <h1>Credits</h1>
-        <p>The people who helped create, test and shape NeoFind.</p>
-      </header>
-      <section class="nf-credits-grid">
-        <article class="nf-credit-card"><h2>Main Creator</h2><ul><li>Adrian Wilkowski <span>(CEO)</span></li></ul></article>
-        <article class="nf-credit-card"><h2>Testers</h2><ul><li>Joanna Wilkowska</li><li>Jakub</li><li>Claude</li><li>ChatGPT</li></ul></article>
-        <article class="nf-credit-card"><h2>Coding</h2><ul><li>Adrian Wilkowski <span>(CEO)</span></li><li>ChatGPT</li><li>Claude</li></ul></article>
-        <article class="nf-credit-card"><h2>Ideas</h2><ul><li>Adrian Wilkowski</li><li>Joanna Wilkowska</li><li>Michał Wilkowski</li><li>Kuba</li></ul></article>
-        <article class="nf-credit-card"><h2>NeoAI Testers</h2><ul><li>Joanna Wilkowska</li><li>Adrian Wilkowski <span>(CEO)</span></li></ul></article>
-        <article class="nf-credit-card"><h2>Main Browser Creators</h2><ul><li>Adrian Wilkowski <span>(CEO)</span></li><li>Claude</li><li>ChatGPT</li></ul></article>
-        <article class="nf-credit-card"><h2>Main Page Creators</h2><ul><li>Adrian Wilkowski <span>(CEO)</span></li><li>ChatGPT</li></ul></article>
-        <article class="nf-credit-card"><h2>Security Tester</h2><ul><li>Michał Wilkowski</li><li>Claude</li></ul></article>
-        <article class="nf-credit-card"><h2>Browser Testers</h2><ul><li>Joanna Wilkowska</li><li>Adrian Wilkowski <span>(CEO)</span></li><li>ChatGPT</li></ul></article>
-        <article class="nf-credit-card"><h2>Page Testers</h2><ul><li>Joanna Wilkowska</li><li>Adrian Wilkowski <span>(CEO)</span></li></ul></article>
-        <article class="nf-credit-card"><h2>Main Economy Testers</h2><ul><li>Joanna Wilkowska</li><li>Kuba</li><li>Adrian Wilkowski <span>(CEO)</span></li><li>ChatGPT</li><li>Claude</li></ul></article>
-        <article class="nf-credit-card nf-credit-special"><h2>Special Thanks To</h2><ul><li>Joanna Wilkowska</li><li>Claude</li></ul></article>
-      </section>
-      <footer class="nf-credits-footer">NeoFind Group <span>·</span> Search. Connect. Discover.</footer>
-    </main>
-    <style>
-      body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#12334a 0%,#07111f 48%,#050914 100%);color:#eaf7ff;font-family:'Oxanium',Arial,sans-serif}
-      .nf-credits-page{box-sizing:border-box;max-width:1120px;margin:0 auto;padding:34px 24px 28px}
-      .nf-credits-back{display:inline-block;color:#8cecff;text-decoration:none;font-size:14px;margin-bottom:32px}
-      .nf-credits-back:hover{color:#fff}
-      .nf-credits-header{text-align:center;margin:8px 0 34px}
-      .nf-credits-kicker{font-size:12px;letter-spacing:4px;color:#00e5f2}
-      .nf-credits-header h1{font-size:clamp(42px,8vw,72px);line-height:1;margin:12px 0;background:linear-gradient(90deg,#00f2fe,#4facfe,#b17aff);background-clip:text;-webkit-background-clip:text;color:transparent}
-      .nf-credits-header p{color:#a9c5d8;font-size:16px}
-      .nf-credits-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
-      .nf-credit-card{padding:20px;border:1px solid rgba(0,220,245,.22);border-radius:16px;background:linear-gradient(145deg,rgba(18,43,64,.88),rgba(12,19,37,.9));box-shadow:0 12px 35px #0003}
-      .nf-credit-card h2{margin:0 0 13px;color:#72eaff;font-size:18px}
-      .nf-credit-card ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
-      .nf-credit-card li{color:#e3eff8;font-size:15px}
-      .nf-credit-card li span{color:#8aa8bd;font-size:13px}
-      .nf-credit-special{border-color:rgba(155,81,224,.45);background:linear-gradient(145deg,rgba(53,34,81,.72),rgba(12,19,37,.92))}
-      .nf-credit-special h2{color:#c6a0ff}
-      .nf-credits-footer{text-align:center;color:#8ca9bd;font-size:13px;margin-top:38px;letter-spacing:1px}
-      .nf-credits-footer span{color:#00e5f2;padding:0 7px}
-      @media(max-width:520px){.nf-credits-page{padding:22px 14px}.nf-credits-header{margin-bottom:25px}.nf-credit-card{padding:17px}}
-    </style>`;
-})();
-</script>
+
 
 </body>`;
 
@@ -17379,6 +17329,57 @@ async function openNeoAdventPresent(){const b=document.getElementById("neoAdvent
 function openNeoAdventCalendar(){const m=document.getElementById("neoAdventCalendarModal");if(m)m.style.display="flex";refreshNeoAdventCalendar();}
 function closeNeoAdventCalendar(){const m=document.getElementById("neoAdventCalendarModal");if(m)m.style.display="none";}
 
+</script>
+<script id="neoFindCreditsRoute">
+(function(){
+  if(new URLSearchParams(location.search).get("p")!=="credits") return;
+  document.title="Credits | NeoFind";
+  document.body.innerHTML=`
+    <main class="nf-credits-page">
+      <a class="nf-credits-back" href="/">← Back to NeoFind</a>
+      <header class="nf-credits-header">
+        <div class="nf-credits-kicker">NEOFIND GROUP</div>
+        <h1>Credits</h1>
+        <p>The people who helped create, test and shape NeoFind.</p>
+      </header>
+      <section class="nf-credits-grid">
+        <article class="nf-credit-card"><h2>Main Creator</h2><ul><li>Adrian Wilkowski <span>(CEO)</span></li></ul></article>
+        <article class="nf-credit-card"><h2>Testers</h2><ul><li>Joanna Wilkowska</li><li>Jakub</li><li>Claude</li><li>ChatGPT</li></ul></article>
+        <article class="nf-credit-card"><h2>Coding</h2><ul><li>Adrian Wilkowski <span>(CEO)</span></li><li>ChatGPT</li><li>Claude</li></ul></article>
+        <article class="nf-credit-card"><h2>Ideas</h2><ul><li>Adrian Wilkowski</li><li>Joanna Wilkowska</li><li>Michał Wilkowski</li><li>Kuba</li></ul></article>
+        <article class="nf-credit-card"><h2>NeoAI Testers</h2><ul><li>Joanna Wilkowska</li><li>Adrian Wilkowski <span>(CEO)</span></li></ul></article>
+        <article class="nf-credit-card"><h2>Main Browser Creators</h2><ul><li>Adrian Wilkowski <span>(CEO)</span></li><li>Claude</li><li>ChatGPT</li></ul></article>
+        <article class="nf-credit-card"><h2>Main Page Creators</h2><ul><li>Adrian Wilkowski <span>(CEO)</span></li><li>ChatGPT</li></ul></article>
+        <article class="nf-credit-card"><h2>Security Tester</h2><ul><li>Michał Wilkowski</li><li>Claude</li></ul></article>
+        <article class="nf-credit-card"><h2>Browser Testers</h2><ul><li>Joanna Wilkowska</li><li>Adrian Wilkowski <span>(CEO)</span></li><li>ChatGPT</li></ul></article>
+        <article class="nf-credit-card"><h2>Page Testers</h2><ul><li>Joanna Wilkowska</li><li>Adrian Wilkowski <span>(CEO)</span></li></ul></article>
+        <article class="nf-credit-card"><h2>Main Economy Testers</h2><ul><li>Joanna Wilkowska</li><li>Kuba</li><li>Adrian Wilkowski <span>(CEO)</span></li><li>ChatGPT</li><li>Claude</li></ul></article>
+        <article class="nf-credit-card nf-credit-special"><h2>Special Thanks To</h2><ul><li>Joanna Wilkowska</li><li>Claude</li></ul></article>
+      </section>
+      <footer class="nf-credits-footer">NeoFind Group <span>·</span> Search. Connect. Discover.</footer>
+    </main>
+    <style>
+      body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#12334a 0%,#07111f 48%,#050914 100%);color:#eaf7ff;font-family:'Oxanium',Arial,sans-serif}
+      .nf-credits-page{box-sizing:border-box;max-width:1120px;margin:0 auto;padding:34px 24px 28px}
+      .nf-credits-back{display:inline-block;color:#8cecff;text-decoration:none;font-size:14px;margin-bottom:32px}
+      .nf-credits-back:hover{color:#fff}
+      .nf-credits-header{text-align:center;margin:8px 0 34px}
+      .nf-credits-kicker{font-size:12px;letter-spacing:4px;color:#00e5f2}
+      .nf-credits-header h1{font-size:clamp(42px,8vw,72px);line-height:1;margin:12px 0;background:linear-gradient(90deg,#00f2fe,#4facfe,#b17aff);background-clip:text;-webkit-background-clip:text;color:transparent}
+      .nf-credits-header p{color:#a9c5d8;font-size:16px}
+      .nf-credits-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
+      .nf-credit-card{padding:20px;border:1px solid rgba(0,220,245,.22);border-radius:16px;background:linear-gradient(145deg,rgba(18,43,64,.88),rgba(12,19,37,.9));box-shadow:0 12px 35px #0003}
+      .nf-credit-card h2{margin:0 0 13px;color:#72eaff;font-size:18px}
+      .nf-credit-card ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+      .nf-credit-card li{color:#e3eff8;font-size:15px}
+      .nf-credit-card li span{color:#8aa8bd;font-size:13px}
+      .nf-credit-special{border-color:rgba(155,81,224,.45);background:linear-gradient(145deg,rgba(53,34,81,.72),rgba(12,19,37,.92))}
+      .nf-credit-special h2{color:#c6a0ff}
+      .nf-credits-footer{text-align:center;color:#8ca9bd;font-size:13px;margin-top:38px;letter-spacing:1px}
+      .nf-credits-footer span{color:#00e5f2;padding:0 7px}
+      @media(max-width:520px){.nf-credits-page{padding:22px 14px}.nf-credits-header{margin-bottom:25px}.nf-credit-card{padding:17px}}
+    </style>`;
+})();
 </script>
 </body>
 </html>
