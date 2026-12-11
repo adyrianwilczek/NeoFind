@@ -11385,7 +11385,7 @@ if (typeof auth !== 'undefined') {
  document.open();
  document.write(pageHtml);
  document.close();
- return;
+ throw new Error("Rendered NeoFind Credits page.");
 })();
 // --- NEOFIND CORPORATE INFORMATION CENTER (?p=about) ---
 (function(){
