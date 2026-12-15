@@ -110,6 +110,8 @@ function inspectHttpsCertificate(hostname, port = 443) {
 
 const HOME_URL = "https://neofind.pl/app/";
 let mainWindow;
+let permissionCheckHandler = null;
+let permissionRequestHandler = null;
 let browserLanguage = "en";
 // NeoFind Browser spell checker: use the interface language for page text suggestions.
 function applySpellCheckerLanguage(targetSession) {
@@ -893,6 +895,10 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
   if (!isPrivate) setTimeout(() => { awardNativeXp("browser_daily_open"); }, 2800);
   const wc = view.webContents;
   installAlwaysOnAdBlocker(wc.session);
+  if (isPrivate) {
+    wc.session.setPermissionCheckHandler(permissionCheckHandler);
+    wc.session.setPermissionRequestHandler(permissionRequestHandler);
+  }
   // NEOFIND_011_KEYBOARD_SHORTCUTS: keep browser shortcuts active while a web page has focus.
   wc.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
@@ -917,7 +923,7 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
     } else if (control && key === "f5") {
       event.preventDefault();
       activeContents()?.reloadIgnoringCache();
-    } else if (control && key === "x") {
+    } else if (control && key === "w") {
       event.preventDefault();
       if (activeTabId !== null) closeTab(activeTabId);
     }
@@ -1174,15 +1180,15 @@ function createWindow() {
     if (mediaTypes.includes("audio")) keys.push("microphone");
     return keys.length ? keys : ["camera", "microphone"];
   }
-  session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) => {
+  permissionCheckHandler = (_webContents, permission, requestingOrigin, details) => {
     if (!allowedPermissions.has(permission)) return false;
     const origin = (() => { try { return new URL(requestingOrigin).origin; } catch { return ""; } })();
     if (!origin) return false;
     if (permission === "notifications" && getBlockedNotificationOrigins().includes(origin)) return false;
     const keys = permissionKeysForRequest(permission, details);
     return keys.every(key => getPermissionDecision(origin, key) === "allow");
-  });
-  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+  };
+  permissionRequestHandler = (webContents, permission, callback, details) => {
     const origin = details && details.requestingUrl ? (() => { try { return new URL(details.requestingUrl).origin; } catch { return ""; } })() : "";
     if (!allowedPermissions.has(permission) || !origin || !mainWindow || mainWindow.isDestroyed()) { callback(false); return; }
     if (permission === "notifications" && getBlockedNotificationOrigins().includes(origin)) { callback(false); return; }
@@ -1210,7 +1216,9 @@ function createWindow() {
       if (checkboxChecked) permissionKeys.forEach(key => savePermissionDecision(origin, key, allow ? "allow" : "deny"));
       callback(allow);
     }).catch(() => callback(false));
-  });
+  };
+  session.defaultSession.setPermissionCheckHandler(permissionCheckHandler);
+  session.defaultSession.setPermissionRequestHandler(permissionRequestHandler);
   mainWindow.webContents.once("did-finish-load", () => {
     const externalTarget = pendingExternalUrl || pendingExternalFile;
     if (externalTarget) {

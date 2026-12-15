@@ -1024,7 +1024,6 @@ document.addEventListener("keydown", (event) => {
     if (key === "u") { event.preventDefault(); settingsPanel.classList.remove("hidden"); window.neoSetModalOpen("settings", true); setSettingsTab("general"); return; }
     if (key === "r") { event.preventDefault(); window.neoBrowser.reload(); return; }
     if (key === "f5") { event.preventDefault(); window.neoBrowser.reload(); return; }
-    if (key === "x") { event.preventDefault(); window.neoBrowser.closeActiveTab(); return; }
   }
   if (!(event.ctrlKey || event.metaKey)) return;
   if (key === "t" && !event.shiftKey) { event.preventDefault(); document.getElementById("newTab").click(); }
