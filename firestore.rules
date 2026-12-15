@@ -602,14 +602,20 @@ service cloud.firestore {
         let orderId = request.resource.data.get('lastCustomShopSaleId', '');
         let orderPath = /databases/$(database)/documents/customShopOrders/$(orderId);
         let order = getAfter(orderPath).data;
+        let buyerPath = /databases/$(database)/documents/users/$(order.buyerUid);
+        let buyerBefore = get(buyerPath).data;
+        let buyerAfter = getAfter(buyerPath).data;
         return isLoggedIn()
-          && userId == request.auth.uid
+          && orderId is string && orderId.size() > 0
+          && order.sellerUid == userId
+          && order.buyerUid == request.auth.uid
+          && userId != request.auth.uid
           && changedKeys().hasOnly(['orbs', 'lastCustomShopSaleId'])
           && newOrbs() - oldOrbs() == order.totalPrice
-          && order.sellerUid == request.auth.uid
+          && buyerBefore.get('orbs', 0) - buyerAfter.get('orbs', 0) == order.totalPrice
+          && buyerAfter.lastCustomShopPurchaseId == orderId
           && order.status == 'paid'
-          && order.createdAt == request.time
-          && order.buyerUid != request.auth.uid;
+          && order.createdAt == request.time;
       }
 
       function orbsValid() {
@@ -1084,6 +1090,7 @@ service cloud.firestore {
       allow update: if isXpProgressUpdate()
         || isAdmin()
         || isPremiumOwnerCredit()
+        || isCustomShopSellerCredit()
         || (
           isOwner(userId)
           && emailOk(changedKeys())
@@ -1106,7 +1113,6 @@ service cloud.firestore {
             || isShopGiftSend()
             || isShopGiftClaim()
             || isCustomShopBuyerPayment()
-            || isCustomShopSellerCredit()
           )
         );
 
