@@ -1976,6 +1976,14 @@ ipcMain.on("browser:set-bounds", (_event, bounds) => {
   updateActiveBounds();
 });
 
+ipcMain.handle("apps:open-spotify", async () => {
+  if (app.getApplicationNameForProtocol("spotify://")) {
+    await shell.openExternal("spotify:");
+    return { ok: true, app: true };
+  }
+  openTab("https://www.spotify.com/download/windows/", true);
+  return { ok: true, app: false };
+});
 ipcMain.handle("browser:open-default-apps", async () => {
   if (process.platform !== "win32") return { ok: false };
   try { await shell.openExternal("ms-settings:defaultapps"); return { ok: true }; }

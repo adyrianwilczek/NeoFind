@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld("neoBrowser", {
   hideContent: () => ipcRenderer.send("browser:hide-content"),
   showContent: () => ipcRenderer.send("browser:show-content"),
   openDefaultApps: () => ipcRenderer.invoke("browser:open-default-apps"),
+  openSpotify: () => ipcRenderer.invoke("apps:open-spotify"),
   chooseBookmarksFile: () => ipcRenderer.invoke("import:choose-bookmarks"),
   chooseSourceProfile: (sourceBrowser) => ipcRenderer.invoke("import:choose-source-profile", sourceBrowser),
   importSourceProfile: (sourceBrowser, profilePath, selected) => ipcRenderer.invoke("import:source-profile", sourceBrowser, profilePath, selected),
