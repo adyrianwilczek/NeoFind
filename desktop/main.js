@@ -155,6 +155,7 @@ const recentlyClosedTabs = [];
 const downloadHistoryPath = path.join(app.getPath("userData"), "download-history.json");
 const passwordVaultPath = path.join(app.getPath("userData"), "password-vault.json");
 let pendingPasswordCandidate = null;
+let passwordDialogOpen = false;
 
 // NeoFind Send to other device (0.1.39).
 const TRANSFER_FIREBASE_API_KEY = "AIzaSyCPqX1UsGZRuGQ2ATUzTqBh20LgrrCtXI0";
@@ -313,11 +314,11 @@ function firestoreFieldsToObject(fields = {}) {
   return result;
 }
 
-async function getTransferInbox() {
+async function getTransferInbox(pageSize = 50) {
   const identity = await ensureTransferIdentity();
   const token = await getTransferAccessToken(identity);
-  const ownUrl = TRANSFER_FIRESTORE_ROOT + "/browserDevices/" + encodeURIComponent(identity.deviceCode) + "/inbox?pageSize=50&orderBy=createdAt%20desc";
-  const systemUrl = TRANSFER_FIRESTORE_ROOT + "/browserDevices/" + encodeURIComponent(SYSTEM_DEVICE_CODE) + "/inbox?pageSize=50&orderBy=createdAt%20desc";
+  const ownUrl = TRANSFER_FIRESTORE_ROOT + "/browserDevices/" + encodeURIComponent(identity.deviceCode) + "/inbox?pageSize=" + pageSize + "&orderBy=createdAt%20desc";
+  const systemUrl = TRANSFER_FIRESTORE_ROOT + "/browserDevices/" + encodeURIComponent(SYSTEM_DEVICE_CODE) + "/inbox?pageSize=" + pageSize + "&orderBy=createdAt%20desc";
   const [ownResult, systemResult] = await Promise.all([
     transferFirebaseRequest(ownUrl, { token }),
     transferFirebaseRequest(systemUrl, { token })
@@ -337,7 +338,7 @@ async function getTransferInbox() {
 
 async function pollSystemNotifications() {
   try {
-    const inbox = await getTransferInbox();
+    const inbox = await getTransferInbox(10);
     if (!inbox.ok) return;
     const incoming = inbox.messages.filter(message => message.isSystem);
     if (!systemNotificationPollInitialized) {
@@ -464,17 +465,19 @@ function saveCredentialEntry(candidate) {
 function sendPasswordVaultChanged() { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("passwords:changed"); }
 function handleCredentialCandidate(candidate) {
   if (!candidate || typeof candidate.origin !== "string" || !/^https?:\/\//i.test(candidate.origin) || typeof candidate.password !== "string" || !candidate.password || typeof candidate.username !== "string" || !mainWindow || mainWindow.isDestroyed()) return;
+  if (passwordDialogOpen) return;
+  passwordDialogOpen = true;
   if (!readPasswordVault()) {
     pendingPasswordCandidate = candidate;
     dialog.showMessageBox(mainWindow, { type: "info", title: "Password Manager", message: "Set up Password Manager before saving this login.", detail: "Create a separate NeoFind Password Manager PIN in Settings. This is not your Windows PIN.", buttons: ["Open Password Manager", "Not now"], defaultId: 0, cancelId: 1 }).then(({ response }) => {
       if (response === 0 && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("passwords:open-settings");
       else pendingPasswordCandidate = null;
-    }).catch(() => { pendingPasswordCandidate = null; });
+    }).catch(() => { pendingPasswordCandidate = null; }).finally(() => { passwordDialogOpen = false; });
     return;
   }
   dialog.showMessageBox(mainWindow, { type: "question", title: "Save password?", message: "Save login for " + candidate.origin + "?", detail: "Username: " + (candidate.username || "(not detected)") + "\nThe password will be encrypted in your local vault.", buttons: ["Don't save", "Save password"], defaultId: 1, cancelId: 0 }).then(({ response }) => {
     if (response === 1 && saveCredentialEntry(candidate)) sendPasswordVaultChanged();
-  }).catch(() => {});
+  }).catch(() => {}).finally(() => { passwordDialogOpen = false; });
 }
 function installCredentialCapture(wc) {
   if (!wc || wc.isDestroyed()) return;
@@ -1012,10 +1015,14 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
     tab.url = validatedURL;
     wc.loadURL(makeNavigationErrorPage(validatedURL)).catch(() => {});
   });
-  wc.on("console-message", (_event, details) => {
-    const message = typeof details === "string" ? details : details && details.message;
+  wc.on("console-message", (event) => {
+    const message = event.message;
     if (typeof message !== "string" || !message.startsWith("__NEOFIND_PASSWORD_CANDIDATE__")) return;
-    try { handleCredentialCandidate(JSON.parse(message.slice("__NEOFIND_PASSWORD_CANDIDATE__".length))); } catch {}
+    try {
+      const candidate = JSON.parse(message.slice("__NEOFIND_PASSWORD_CANDIDATE__".length));
+      if (!candidate || candidate.origin !== new URL(wc.getURL()).origin) return;
+      handleCredentialCandidate(candidate);
+    } catch {}
   });
   wc.on("dom-ready", () => { installCredentialCapture(wc); installPictureInPictureControls(wc); });
   wc.on("did-finish-load", () => { if (tab.internalAnnouncements) renderAnnouncementsInTab(tab); });
@@ -1152,7 +1159,11 @@ function createWindow() {
     const originalName = item.getFilename() || "download";
     const downloadsDir = app.getPath("downloads");
     let targetPath = item.getSavePath();
-    if (!targetPath) {
+    const executable = /\.(exe|msi|msix|appx|bat|cmd|com|scr|ps1|vbs|vbe|js|jse|wsf|hta|lnk|reg|jar)$/i.test(originalName);
+    if (!targetPath && executable) {
+      item.setSaveDialogOptions({ title: "Save program file?", defaultPath: path.join(downloadsDir, originalName), message: "This file can run programs on your computer. Save it only if you trust " + (() => { try { return new URL(sourceUrl).hostname; } catch { return "this site"; } })() + "." });
+      targetPath = path.join(downloadsDir, originalName);
+    } else if (!targetPath) {
       const parsed = path.parse(originalName);
       let candidatePath = path.join(downloadsDir, originalName);
       let suffix = 1;
@@ -2083,7 +2094,7 @@ app.whenReady().then(async () => {
   createWindow();
   const announcementPoll = setInterval(() => refreshOpenAnnouncementTabs().catch(() => {}), 15000);
   announcementPoll.unref();
-  const systemNotificationPoll = setInterval(() => pollSystemNotifications().catch(() => {}), 25000);
+  const systemNotificationPoll = setInterval(() => pollSystemNotifications().catch(() => {}), 120000);
   systemNotificationPoll.unref();
   setTimeout(() => pollSystemNotifications().catch(() => {}), 4000);
   if (app.isPackaged) setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 5000);
