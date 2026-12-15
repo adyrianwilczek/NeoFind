@@ -762,10 +762,15 @@ service cloud.firestore {
        NEO SOCIAL: PROFILES
        ========================================================= */
 
+    // Profile, posty, rolki i komentarze czyta każdy, więc nie mogą zawierać e-maila.
+    function noPublicEmail() {
+      return !request.resource.data.keys().hasAny(['email']);
+    }
+
     match /socialProfiles/{userId} {
       allow read: if true;
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && noPublicEmail();
+      allow update: if (isOwner(userId) || isAdmin()) && noPublicEmail();
       allow delete: if isAdmin();
     }
 
@@ -777,13 +782,15 @@ service cloud.firestore {
       allow read: if true;
 
       allow create: if isLoggedIn()
-        && request.resource.data.uid == request.auth.uid;
+        && request.resource.data.uid == request.auth.uid
+        && noPublicEmail();
 
       allow update: if isLoggedIn()
         && (
           resource.data.uid == request.auth.uid
           || isAdmin()
-        );
+        )
+        && noPublicEmail();
 
       allow delete: if isLoggedIn()
         && (
@@ -800,13 +807,15 @@ service cloud.firestore {
       allow read: if true;
 
       allow create: if isLoggedIn()
-        && request.resource.data.uid == request.auth.uid;
+        && request.resource.data.uid == request.auth.uid
+        && noPublicEmail();
 
       allow update: if isLoggedIn()
         && (
           resource.data.uid == request.auth.uid
           || isAdmin()
-        );
+        )
+        && noPublicEmail();
 
       allow delete: if isLoggedIn()
         && (
@@ -870,10 +879,12 @@ service cloud.firestore {
         && request.resource.data.targetId is string
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 500;
+        && request.resource.data.text.size() <= 500
+        && noPublicEmail();
 
       allow update: if isLoggedIn()
-        && resource.data.uid == request.auth.uid;
+        && resource.data.uid == request.auth.uid
+        && noPublicEmail();
 
       allow delete: if isLoggedIn()
         && (
