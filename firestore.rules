@@ -352,6 +352,28 @@ service cloud.firestore {
         return math.floor(nowMs() / 86400000);
       }
 
+      function dateKey(key) {
+        let parts = key.split('-');
+        return timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]));
+      }
+
+      function isVisitStreak() {
+        let newKey = request.resource.data.neoVisitDate;
+        let hadVisit = 'neoVisitDate' in resource.data;
+
+        return changedKeys().hasOnly(['neoVisitDate', 'neoVisitStreak', 'email'])
+          && newKey is string
+          && newKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && dateKey(newKey) > request.time - duration.value(36, 'h')
+          && dateKey(newKey) <= request.time + duration.value(14, 'h')
+          && (!hadVisit || newKey > resource.data.neoVisitDate)
+          && request.resource.data.neoVisitStreak == (
+            hadVisit && dateKey(newKey) - dateKey(resource.data.neoVisitDate) == duration.value(1, 'd')
+              ? resource.data.get('neoVisitStreak', 0) + 1
+              : 1
+          );
+      }
+
       function isStartBalance() {
         return changedKeys().hasOnly(['orbs', 'email'])
           && !('orbs' in resource.data)
@@ -598,6 +620,7 @@ service cloud.firestore {
           )
           && (
             !changedKeys().hasAny(economyKeys())
+            || isVisitStreak()
             || isStartBalance()
             || isDailyChest()
             || isMissionReward()
