@@ -18,6 +18,7 @@ service cloud.firestore {
     function isAdmin() {
       return isLoggedIn()
         && request.auth.token.email != null
+        && request.auth.token.email_verified == true
         && request.auth.token.email.lower() in [
           "adrian.wilczek@hotmail.com",
           "michal.szyszynski@outlook.com",
@@ -32,6 +33,7 @@ service cloud.firestore {
     function isOwnerAccount() {
       return isLoggedIn()
         && request.auth.token.email != null
+        && request.auth.token.email_verified == true
         && request.auth.token.email.lower() == "adrian.wilczek@hotmail.com";
     }
 
@@ -46,8 +48,7 @@ service cloud.firestore {
 
     match /config/{doc} {
       allow read: if true;
-      // UID konta właściciela może ustawiać wyłącznie właściciel.
-      allow write: if doc == 'owner' ? isOwnerAccount() : isAdmin();
+      allow write: if isAdmin();
     }
 
     match /bannedUsers/{email} {
@@ -90,7 +91,7 @@ service cloud.firestore {
           isLoggedIn()
           && request.resource.data.keys().hasOnly([
             'title', 'body', 'type', 'from',
-            'globalId', 'createdAt', 'read', 'inviteId'
+            'globalId', 'createdAt', 'read'
           ])
           && request.resource.data.title is string
           && request.resource.data.title.size() > 0
@@ -100,7 +101,7 @@ service cloud.firestore {
           && request.resource.data.type is string
           && request.resource.data.type in [
             'chat_message', 'friend_request', 'premium_purchase',
-            'admin_orbs', 'admin', 'global', 'system', 'tic_tac_toe_invite'
+            'admin_orbs', 'admin', 'global', 'system'
           ]
           && request.resource.data.read is bool
         );
@@ -144,56 +145,6 @@ service cloud.firestore {
             || resource.data.to == request.auth.token.email
           )
         );
-    }
-
-    /* =========================================================
-       TIC TAC TOE FRIEND MATCHES
-       ========================================================= */
-
-    match /ticTacToeInvites/{inviteId} {
-      function isPlayer() {
-        return isLoggedIn()
-          && request.auth.token.email != null
-          && (
-            resource.data.from == request.auth.token.email
-            || resource.data.to == request.auth.token.email
-          );
-      }
-
-      allow create: if isLoggedIn()
-        && request.resource.data.from == request.auth.token.email
-        && request.resource.data.to is string
-        && request.resource.data.to != request.auth.token.email
-        && request.resource.data.status == 'pending'
-        && request.resource.data.board is list
-        && request.resource.data.board.size() == 9
-        && request.resource.data.turn == 'X';
-
-      allow read: if isPlayer();
-
-      allow update: if isPlayer()
-        && request.resource.data.from == resource.data.from
-        && request.resource.data.to == resource.data.to
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'board', 'turn', 'acceptedAt', 'lastMoveAt', 'winner'
-        ])
-        && (
-          (
-            resource.data.status == 'pending'
-            && request.auth.token.email == resource.data.to
-            && request.resource.data.status in ['accepted', 'declined']
-          )
-          ||
-          (
-            resource.data.status == 'accepted'
-            && request.resource.data.status in ['accepted', 'finished']
-            && request.resource.data.board is list
-            && request.resource.data.board.size() == 9
-            && request.resource.data.turn in ['X', 'O']
-          )
-        );
-
-      allow delete: if false;
     }
 
     /* =========================================================
@@ -263,6 +214,9 @@ service cloud.firestore {
           && get(
             /databases/$(database)/documents/supportChats/$(chatId)
           ).data.userEmail == request.auth.token.email
+          && get(
+            /databases/$(database)/documents/supportChats/$(chatId)
+          ).data.status == "open"
           && request.resource.data.from == request.auth.token.email
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
@@ -295,7 +249,8 @@ service cloud.firestore {
        ========================================================= */
 
     match /redeemCodes/{codeId} {
-      allow read: if isLoggedIn();
+      allow get: if isLoggedIn();
+      allow list: if isAdmin();
       allow write: if isAdmin();
     }
 
@@ -329,154 +284,6 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-
-    match /shopGifts/{giftId} {
-      allow read: if isAdmin()
-        || (isLoggedIn() && resource.data.recipientEmail == request.auth.token.email.lower())
-        || (isLoggedIn() && resource.data.senderUid == request.auth.uid);
-      allow create: if isLoggedIn()
-        && request.resource.data.keys().hasOnly(['giftId','senderUid','senderEmail','recipientEmail','chestType','item','costOrbs','message','status','createdAt'])
-        && request.resource.data.giftId==giftId
-        && request.resource.data.senderUid==request.auth.uid
-        && request.resource.data.senderEmail==request.auth.token.email
-        && request.resource.data.recipientEmail is string
-        && request.resource.data.recipientEmail.size()<=254
-        && request.resource.data.recipientEmail==request.resource.data.recipientEmail.lower()
-        && request.resource.data.recipientEmail!=request.auth.token.email.lower()
-        && request.resource.data.chestType in ['normal','rare','epic','neofind']
-        && request.resource.data.costOrbs in [25,50,100,200]
-        && request.resource.data.message is string
-        && request.resource.data.message.size()<=240
-        && request.resource.data.status=='pending'
-        && request.resource.data.createdAt==request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastShopGiftId==giftId
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.orbs
-          - getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.orbs
-          == request.resource.data.costOrbs;
-      allow update: if isLoggedIn()
-        && resource.data.status=='pending'
-        && resource.data.recipientEmail==request.auth.token.email.lower()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','claimedByUid','claimedAt'])
-        && request.resource.data.status=='claimed'
-        && request.resource.data.claimedByUid==request.auth.uid
-        && request.resource.data.claimedAt==request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastShopGiftClaimId==giftId;
-      allow delete: if false;
-    }
-
-
-    match /customShops/{shopId} {
-      allow read: if true;
-      function shopProductLimit() {
-        let u=get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-        return u.get('plan','')=='gold' && u.get('goldUntil',0)>request.time.toMillis() ? 150
-          : ((u.get('plan','')=='premium' && u.get('premiumUntil',0)>request.time.toMillis()) ? 75 : 25);
-      }
-      allow create: if isLoggedIn()
-        && request.resource.data.ownerUid==request.auth.uid
-        && request.resource.data.shopId==shopId
-        && shopId.matches('^[A-Z0-9]{6}$')
-        && request.resource.data.name is string
-        && request.resource.data.name.size()>0
-        && request.resource.data.name.size()<=50
-        && request.resource.data.products is list
-        && request.resource.data.products.size()<=shopProductLimit();
-      allow update: if isLoggedIn()
-        && resource.data.ownerUid==request.auth.uid
-        && request.resource.data.ownerUid==resource.data.ownerUid
-        && request.resource.data.shopId==resource.data.shopId
-        && request.resource.data.products is list
-        && request.resource.data.products.size()<=shopProductLimit()
-        && request.resource.data.name is string
-        && request.resource.data.name.size()>0
-        && request.resource.data.name.size()<=50;
-      allow delete: if isLoggedIn() && resource.data.ownerUid==request.auth.uid;
-    }
-
-    /* =========================================================
-       CUSTOM SHOP ORDERS · ORBS CHECKOUT
-       ========================================================= */
-
-    match /customShopOrders/{orderId} {
-      function shopPath() {
-        return /databases/$(database)/documents/customShops/$(request.resource.data.shopId);
-      }
-
-      function validShopProduct() {
-        let shop = get(shopPath()).data;
-        let products = shop.get('products', []);
-        let index = request.resource.data.productIndex;
-        return request.resource.data.shopId is string
-          && exists(shopPath())
-          && shop.ownerUid == request.resource.data.sellerUid
-          && request.resource.data.sellerUid != request.auth.uid
-          && products is list
-          && index is int
-          && index >= 0
-          && index < products.size()
-          && products[index].id == request.resource.data.productId
-          && products[index].name == request.resource.data.productName
-          && products[index].type == request.resource.data.productType
-          && products[index].price is int
-          && products[index].price >= 1
-          && products[index].quantity is int
-          && products[index].quantity >= request.resource.data.quantity
-          && request.resource.data.unitPrice == products[index].price;
-      }
-
-      function buyerPaid() {
-        let buyerPath = /databases/$(database)/documents/users/$(request.auth.uid);
-        let before = get(buyerPath).data;
-        let after = getAfter(buyerPath).data;
-        return before.get('orbs', 0) - after.get('orbs', 0) == request.resource.data.totalPrice
-          && after.lastCustomShopPurchaseId == orderId;
-      }
-
-      function sellerCredited() {
-        let sellerPath = /databases/$(database)/documents/users/$(request.resource.data.sellerUid);
-        let before = get(sellerPath).data;
-        let after = getAfter(sellerPath).data;
-        return after.get('orbs', 0) - before.get('orbs', 0) == request.resource.data.totalPrice
-          && after.lastCustomShopSaleId == orderId;
-      }
-
-      allow read: if isLoggedIn()
-        && (
-          resource.data.buyerUid == request.auth.uid
-          || resource.data.sellerUid == request.auth.uid
-          || isAdmin()
-        );
-
-      // Zakup, obciążenie kupującego, wypłata sprzedawcy i zapis paragonu
-      // muszą być wykonane w jednej transakcji/batchu Firestore.
-      allow create: if isLoggedIn()
-        && request.resource.data.keys().hasOnly([
-          'shopId', 'productIndex', 'productId', 'productName',
-          'productType', 'buyerUid', 'sellerUid', 'quantity',
-          'unitPrice', 'totalPrice', 'status', 'createdAt'
-        ])
-        && request.resource.data.buyerUid == request.auth.uid
-        && request.resource.data.sellerUid is string
-        && request.resource.data.productId is string
-        && request.resource.data.productName is string
-        && request.resource.data.productType in ['normal', 'rare', 'epic', 'neofind', 'slot']
-        && request.resource.data.quantity is int
-        && request.resource.data.quantity >= 1
-        && request.resource.data.quantity <= 10
-        && request.resource.data.unitPrice is int
-        && request.resource.data.unitPrice >= 1
-        && request.resource.data.totalPrice == request.resource.data.unitPrice * request.resource.data.quantity
-        && request.resource.data.totalPrice <= 10000000
-        && request.resource.data.status == 'paid'
-        && request.resource.data.createdAt == request.time
-        && validShopProduct()
-        && buyerPaid()
-        && sellerCredited();
-
-      // Zamówienie jest niezmiennym potwierdzeniem zakupu.
-      allow update, delete: if false;
-    }
-
     /* =========================================================
        USERS AND ECONOMY
        ========================================================= */
@@ -484,76 +291,25 @@ service cloud.firestore {
     match /users/{userId} {
       function economyKeys() {
         return [
-          'orbs', 'premium', 'premiumUntil', 'gold', 'goldUntil', 'plan', 'bonusSlotSpins', 'christmasPresents',
+          'orbs', 'premium', 'premiumUntil',
           'dailyChestDate', 'lastChestAt', 'lastDailyChestReward',
           'missionDay', 'missionClaims', 'lastAdminOrbGrant',
           'chestInventory', 'lastChestReward', 'lastAdminChestGrant',
-          'lastRedeemCode', 'lastRedeemAt', 'shopTicketUses',
-          'shopDiscountPercent', 'shopDiscountUses', 'lastShopPurchaseId', 'lastCustomShopPurchaseId', 'lastCustomShopSaleId',
-          'slotMachineDay', 'slotMachineUses', 'lastSlotMachineReward', 'lastOrbTransferIn',
+          'lastRedeemCode', 'lastRedeemAt', 'lastOrbTransferIn',
           'lastOrbTransferOut', 'advancements', 'advancementStats',
           'badges', 'advancementNotices', 'serverEvents',
           'neoVisitDate', 'neoVisitStreak',
-          'totalXp', 'level', 'levelXp', 'levelNextXp', 'levelRank', 'xpOneTime', 'xpLastEventId', 'xpUpdatedAt'
+          'gold', 'goldUntil', 'plan', 'totalXp', 'level', 'levelXp',
+          'levelNextXp', 'levelRank', 'xpLastEventId', 'xpUpdatedAt',
+          'shopTicketUses', 'shopDiscountPercent', 'shopDiscountUses',
+          'bonusSlotSpins', 'slotMachineUses', 'slotMachineLimit',
+          'slotMachineDay', 'lastSlotMachineReward',
+          'lastShopPurchaseId', 'lastShopGiftClaimId'
         ];
       }
 
       function changedKeys() {
         return request.resource.data.diff(resource.data).affectedKeys();
-      }
-
-      function xpPointsFor(event) {
-        return event == 'browser_new_domain' ? 2
-          : event == 'browser_daily_open' ? 5
-          : event == 'browser_install_extension' ? 3
-          : event == 'browser_slot_spin' ? 2
-          : event == 'browser_chest_normal' ? 10
-          : event == 'browser_chest_rare' ? 25
-          : event == 'browser_chest_epic' ? 50
-          : event == 'browser_chest_neofind' ? 100
-          : event == 'browser_premium_purchase' ? 5000
-          : event == 'browser_gold_purchase' ? 5000
-          : event == 'browser_bookmark_add' ? 2
-          : event == 'browser_theme_create' ? 15
-          : event == 'browser_wallpaper_change' ? 2
-          : event == 'browser_translator_use' ? 2
-          : event == 'browser_calculator_use' ? 1
-          : event == 'browser_new_tab' ? 1
-          : event == 'browser_picture_in_picture' ? 3
-          : event == 'browser_first_sync' ? 25
-          : event == 'browser_update' ? 5
-          : event == 'arcade_play' ? 3
-          : event == 'arcade_first_game' ? 10
-          : event == 'report_submit' ? 2
-          : event == 'rating_submit' ? 10
-          : event == 'friend_add' ? 5
-          : event == 'message_send' ? 1
-          : event == 'web_theme_create' ? 15
-          : event == 'daily_mission_complete' ? 10
-          : event == 'weekly_mission_complete' ? 50
-          : event == 'neoai_first_open' ? 25 : 0;
-      }
-
-      function isXpProgressUpdate() {
-        let eventId = request.resource.data.get('xpLastEventId', '');
-        let eventPath = /databases/$(database)/documents/users/$(userId)/xpEvents/$(eventId);
-        let event = getAfter(eventPath).data;
-        let gained = request.resource.data.totalXp - resource.data.get('totalXp', 0);
-        return isOwner(userId)
-          && changedKeys().hasOnly([
-            'totalXp', 'level', 'levelXp', 'levelNextXp', 'levelRank', 'xpLastEventId', 'xpUpdatedAt'
-          ])
-          && eventId is string && eventId.size() > 0
-          && existsAfter(eventPath)
-          && event.points == gained
-          && event.points == xpPointsFor(event.event)
-          && request.resource.data.totalXp is int
-          && gained >= 1 && gained <= 5000
-          && request.resource.data.level is int && request.resource.data.level >= 0
-          && request.resource.data.levelXp is int && request.resource.data.levelXp >= 0
-          && request.resource.data.levelNextXp is int && request.resource.data.levelNextXp > 0
-          && request.resource.data.levelRank is string
-          && request.resource.data.xpUpdatedAt == request.time;
       }
 
       function emailOk(keys) {
@@ -582,40 +338,6 @@ service cloud.firestore {
 
       function newOrbs() {
         return request.resource.data.get('orbs', 0);
-      }
-
-      function isCustomShopBuyerPayment() {
-        let orderId = request.resource.data.get('lastCustomShopPurchaseId', '');
-        let orderPath = /databases/$(database)/documents/customShopOrders/$(orderId);
-        let order = getAfter(orderPath).data;
-        return isOwner(userId)
-          && orderId is string && orderId.size() > 0
-          && changedKeys().hasOnly(['orbs', 'lastCustomShopPurchaseId'])
-          && oldOrbs() - newOrbs() == order.totalPrice
-          && order.buyerUid == request.auth.uid
-          && order.status == 'paid'
-          && order.createdAt == request.time
-          && order.sellerUid != request.auth.uid;
-      }
-
-      function isCustomShopSellerCredit() {
-        let orderId = request.resource.data.get('lastCustomShopSaleId', '');
-        let orderPath = /databases/$(database)/documents/customShopOrders/$(orderId);
-        let order = getAfter(orderPath).data;
-        let buyerPath = /databases/$(database)/documents/users/$(order.buyerUid);
-        let buyerBefore = get(buyerPath).data;
-        let buyerAfter = getAfter(buyerPath).data;
-        return isLoggedIn()
-          && orderId is string && orderId.size() > 0
-          && order.sellerUid == userId
-          && order.buyerUid == request.auth.uid
-          && userId != request.auth.uid
-          && changedKeys().hasOnly(['orbs', 'lastCustomShopSaleId'])
-          && newOrbs() - oldOrbs() == order.totalPrice
-          && buyerBefore.get('orbs', 0) - buyerAfter.get('orbs', 0) == order.totalPrice
-          && buyerAfter.lastCustomShopPurchaseId == orderId
-          && order.status == 'paid'
-          && order.createdAt == request.time;
       }
 
       function orbsValid() {
@@ -692,32 +414,9 @@ service cloud.firestore {
           ? resource.data.get('premiumUntil', 0)
           : request.time.toMillis();
 
-        let oldTickets = resource.data.get('shopTicketUses', 0);
-        let newTickets = request.resource.data.get('shopTicketUses', oldTickets);
-        let oldDiscountUses = resource.data.get('shopDiscountUses', 0);
-        let newDiscountUses = request.resource.data.get('shopDiscountUses', oldDiscountUses);
-        let ticketReward = code.get('shopTicketUses', 0);
-        let discountPercent = code.get('discountPercent', 0);
-        let discountUses = code.get('discountUses', 0);
-
         return changedKeys().hasOnly([
-            'orbs', 'premiumUntil', 'lastRedeemCode', 'lastRedeemAt',
-            'shopTicketUses', 'shopDiscountPercent', 'shopDiscountUses'
+            'orbs', 'premiumUntil', 'lastRedeemCode', 'lastRedeemAt'
           ])
-          && newTickets is int && newTickets >= oldTickets
-          && newTickets <= oldTickets + 30
-          && newDiscountUses is int && newDiscountUses >= oldDiscountUses
-          && newDiscountUses <= oldDiscountUses + 10
-          && ticketReward is int && ticketReward >= 0 && ticketReward <= 30
-          && discountPercent is int && discountPercent >= 0 && discountPercent <= 90
-          && discountUses is int && discountUses >= 0 && discountUses <= 10
-          && newTickets == oldTickets + ticketReward
-          && (
-            discountPercent == 0
-            ? newDiscountUses == oldDiscountUses
-            : request.resource.data.shopDiscountPercent == discountPercent
-              && newDiscountUses == oldDiscountUses + discountUses
-          )
           && code.get('active', false) == true
           && scope in ['global', 'user']
           && orbReward is int
@@ -821,105 +520,6 @@ service cloud.firestore {
           );
       }
 
-      function isShopChestPurchase() {
-        let oldInv = resource.data.get('chestInventory', {});
-        let newInv = request.resource.data.get('chestInventory', {});
-        let oldTickets = resource.data.get('shopTicketUses', 0);
-        let newTickets = request.resource.data.get('shopTicketUses', oldTickets);
-        let oldDiscountUses = resource.data.get('shopDiscountUses', 0);
-        let newDiscountUses = request.resource.data.get('shopDiscountUses', oldDiscountUses);
-        let ticketUsed = newTickets == oldTickets - 1 && oldTickets > 0;
-        let discountUsed = newDiscountUses == oldDiscountUses - 1 && oldDiscountUses > 0;
-        let premiumActive = resource.data.get('plan', '') == 'premium'
-          ? resource.data.get('premiumUntil', 0) > request.time.toMillis()
-          : resource.data.get('plan', '') == 'gold'
-            ? resource.data.get('goldUntil', 0) > request.time.toMillis()
-            : (resource.data.get('premium', false) == true
-              || resource.data.get('premiumUntil', 0) > request.time.toMillis()
-              || resource.data.get('goldUntil', 0) > request.time.toMillis());
-        let premiumDiscount = premiumActive ? 50 : 0;
-        let storedDiscount = resource.data.get('shopDiscountPercent', 0);
-        let seasonalDiscount = request.time >= timestamp.date(2026, 11, 27) && request.time < timestamp.date(2026, 12, 1) ? 20 : 0;
-        let baseDiscount = premiumDiscount > seasonalDiscount ? premiumDiscount : seasonalDiscount;
-        let expectedDiscount = oldDiscountUses > 0 && storedDiscount > baseDiscount ? storedDiscount : baseDiscount;
-        let oldOrbsValue = oldOrbs();
-        let newOrbsValue = newOrbs();
-        let purchaseId = request.resource.data.get('lastShopPurchaseId', '');
-        let receiptRef = /databases/$(database)/documents/users/$(userId)/purchaseReceipts/$(purchaseId);
-        let normal = newInv.get('normal', 0) == oldInv.get('normal', 0) + 1
-          && newInv.get('rare', 0) == oldInv.get('rare', 0)
-          && newInv.get('epic', 0) == oldInv.get('epic', 0)
-          && newInv.get('neofind', 0) == oldInv.get('neofind', 0);
-        let rare = newInv.get('normal', 0) == oldInv.get('normal', 0)
-          && newInv.get('rare', 0) == oldInv.get('rare', 0) + 1
-          && newInv.get('epic', 0) == oldInv.get('epic', 0)
-          && newInv.get('neofind', 0) == oldInv.get('neofind', 0);
-        let epic = newInv.get('normal', 0) == oldInv.get('normal', 0)
-          && newInv.get('rare', 0) == oldInv.get('rare', 0)
-          && newInv.get('epic', 0) == oldInv.get('epic', 0) + 1
-          && newInv.get('neofind', 0) == oldInv.get('neofind', 0);
-        let neofind = newInv.get('normal', 0) == oldInv.get('normal', 0)
-          && newInv.get('rare', 0) == oldInv.get('rare', 0)
-          && newInv.get('epic', 0) == oldInv.get('epic', 0)
-          && newInv.get('neofind', 0) == oldInv.get('neofind', 0) + 1;
-        return isOwner(userId)
-          && purchaseId is string && purchaseId.size() > 0
-          && (normal || rare || epic || neofind)
-          && (
-            (ticketUsed && newOrbsValue == oldOrbsValue)
-            || (!ticketUsed && discountUsed && newOrbsValue < oldOrbsValue)
-            || (!ticketUsed && !discountUsed && newOrbsValue < oldOrbsValue)
-          )
-          && changedKeys().hasOnly([
-            'orbs', 'chestInventory', 'shopTicketUses',
-            'shopDiscountUses', 'lastShopPurchaseId'
-          ])
-          && getAfter(receiptRef).data.uid == request.auth.uid
-          && getAfter(receiptRef).data.ticketUsed == ticketUsed
-          && getAfter(receiptRef).data.costOrbs == oldOrbsValue - newOrbsValue
-          && getAfter(receiptRef).data.originalCostOrbs in [25, 50, 100, 200]
-          && (
-            ticketUsed
-            ? getAfter(receiptRef).data.discountPercent == 0
-            : getAfter(receiptRef).data.discountPercent == expectedDiscount
-                && getAfter(receiptRef).data.discountPercent >= 0
-                && getAfter(receiptRef).data.discountPercent <= 90
-                && getAfter(receiptRef).data.costOrbs == math.ceil(
-                getAfter(receiptRef).data.originalCostOrbs
-                * (100 - getAfter(receiptRef).data.discountPercent) / 100
-              )
-          );
-      }
-
-
-      function isShopGiftSend() {
-        let giftId=request.resource.data.get('lastShopGiftId','');
-        let gift=getAfter(/databases/$(database)/documents/shopGifts/$(giftId)).data;
-        return isOwner(userId) && giftId is string && giftId.size()>0
-          && changedKeys().hasOnly(['orbs','lastShopGiftId'])
-          && oldOrbs()-newOrbs()==gift.costOrbs
-          && gift.senderUid==request.auth.uid && gift.status=='pending'
-          && gift.createdAt==request.time;
-      }
-      function isShopGiftClaim() {
-        let giftId=request.resource.data.get('lastShopGiftClaimId','');
-        let giftPath=/databases/$(database)/documents/shopGifts/$(giftId);
-        let before=get(giftPath).data;
-        let after=getAfter(giftPath).data;
-        let oldInv=resource.data.get('chestInventory',{});
-        let newInv=request.resource.data.get('chestInventory',{});
-        return isOwner(userId) && giftId is string && giftId.size()>0
-          && changedKeys().hasOnly(['chestInventory','lastShopGiftClaimId'])
-          && before.status=='pending' && after.status=='claimed'
-          && after.claimedByUid==request.auth.uid
-          && after.recipientEmail==request.auth.token.email.lower()
-          && (
-            (after.chestType=='normal' && newInv.get('normal',0)==oldInv.get('normal',0)+1 && newInv.get('rare',0)==oldInv.get('rare',0) && newInv.get('epic',0)==oldInv.get('epic',0) && newInv.get('neofind',0)==oldInv.get('neofind',0))
-            || (after.chestType=='rare' && newInv.get('normal',0)==oldInv.get('normal',0) && newInv.get('rare',0)==oldInv.get('rare',0)+1 && newInv.get('epic',0)==oldInv.get('epic',0) && newInv.get('neofind',0)==oldInv.get('neofind',0))
-            || (after.chestType=='epic' && newInv.get('normal',0)==oldInv.get('normal',0) && newInv.get('rare',0)==oldInv.get('rare',0) && newInv.get('epic',0)==oldInv.get('epic',0)+1 && newInv.get('neofind',0)==oldInv.get('neofind',0))
-            || (after.chestType=='neofind' && newInv.get('normal',0)==oldInv.get('normal',0) && newInv.get('rare',0)==oldInv.get('rare',0) && newInv.get('epic',0)==oldInv.get('epic',0) && newInv.get('neofind',0)==oldInv.get('neofind',0)+1)
-          );
-      }
       function isOwnerChestGrant() {
         let oldInv = resource.data.get('chestInventory', {});
         let newInv = request.resource.data.get('chestInventory', {});
@@ -946,126 +546,17 @@ service cloud.firestore {
           && (normal || rare || epic || neofind);
       }
 
-      function isSlotMachineSpin() {
-        let oldDay = resource.data.get('slotMachineDay', -1);
-        let oldUses = oldDay == utcDay() ? resource.data.get('slotMachineUses', 0) : 0;
-        let premiumActive = resource.data.get('plan', '') == 'premium'
-          ? resource.data.get('premiumUntil', 0) > nowMs()
-          : resource.data.get('plan', '') == 'gold'
-            ? resource.data.get('goldUntil', 0) > nowMs()
-            : (resource.data.get('premium', false) == true
-              || resource.data.get('premiumUntil', 0) > nowMs()
-              || resource.data.get('goldUntil', 0) > nowMs());
-        let baseLimit = premiumActive ? 5 : 1;
-        let oldBonus = resource.data.get('bonusSlotSpins', 0);
-        let newBonus = request.resource.data.get('bonusSlotSpins', oldBonus);
-        let bonusUsed = oldUses >= baseLimit;
-        let maxUses = (baseLimit > oldUses ? baseLimit : oldUses) + oldBonus;
-        let oldInv = resource.data.get('chestInventory', {});
-        let newInv = request.resource.data.get('chestInventory', {});
-        let reward = request.resource.data.get('lastSlotMachineReward', '');
-        return isOwner(userId)
-          && changedKeys().hasOnly([
-            'slotMachineDay', 'slotMachineUses', 'lastSlotMachineReward',
-            'bonusSlotSpins', 'orbs', 'chestInventory', 'email'
-          ])
-          && request.resource.data.slotMachineDay == utcDay()
-          && request.resource.data.slotMachineUses == oldUses + 1
-          && request.resource.data.slotMachineUses <= maxUses
-          && oldBonus is int && oldBonus >= 0
-          && newBonus is int && newBonus >= 0
-          && (bonusUsed ? newBonus == oldBonus - 1 : newBonus == oldBonus)
-          && reward is string
-          && reward in ['orbs', 'normal', 'rare', 'epic', 'neofind', 'none']
-          && orbsValid()
-          && newInv is map
-          && (
-            (reward == 'orbs'
-              && newOrbs() - oldOrbs() == 15000
-              && newInv.get('normal', 0) == oldInv.get('normal', 0)
-              && newInv.get('rare', 0) == oldInv.get('rare', 0)
-              && newInv.get('epic', 0) == oldInv.get('epic', 0)
-              && newInv.get('neofind', 0) == oldInv.get('neofind', 0))
-            || (reward == 'none'
-              && newOrbs() == oldOrbs()
-              && newInv.get('normal', 0) == oldInv.get('normal', 0)
-              && newInv.get('rare', 0) == oldInv.get('rare', 0)
-              && newInv.get('epic', 0) == oldInv.get('epic', 0)
-              && newInv.get('neofind', 0) == oldInv.get('neofind', 0))
-            || (reward == 'normal'
-              && newOrbs() == oldOrbs()
-              && newInv.get('normal', 0) == oldInv.get('normal', 0) + 1
-              && newInv.get('rare', 0) == oldInv.get('rare', 0)
-              && newInv.get('epic', 0) == oldInv.get('epic', 0)
-              && newInv.get('neofind', 0) == oldInv.get('neofind', 0))
-            || (reward == 'rare'
-              && newOrbs() == oldOrbs()
-              && newInv.get('normal', 0) == oldInv.get('normal', 0)
-              && newInv.get('rare', 0) == oldInv.get('rare', 0) + 1
-              && newInv.get('epic', 0) == oldInv.get('epic', 0)
-              && newInv.get('neofind', 0) == oldInv.get('neofind', 0))
-            || (reward == 'epic'
-              && newOrbs() == oldOrbs()
-              && newInv.get('normal', 0) == oldInv.get('normal', 0)
-              && newInv.get('rare', 0) == oldInv.get('rare', 0)
-              && newInv.get('epic', 0) == oldInv.get('epic', 0) + 1
-              && newInv.get('neofind', 0) == oldInv.get('neofind', 0))
-            || (reward == 'neofind'
-              && newOrbs() == oldOrbs()
-              && newInv.get('normal', 0) == oldInv.get('normal', 0)
-              && newInv.get('rare', 0) == oldInv.get('rare', 0)
-              && newInv.get('epic', 0) == oldInv.get('epic', 0)
-              && newInv.get('neofind', 0) == oldInv.get('neofind', 0) + 1)
-          );
-      }
-
       function isPremiumPurchase() {
-        let isGold = request.resource.data.get('plan', '') == 'gold';
-        let expectedCost = isGold ? 2500 : 1000;
-        let expectedShare = isGold ? 625 : 250;
-        let activeUntil = isGold ? request.resource.data.get('goldUntil', 0) : request.resource.data.get('premiumUntil', 0);
-        let previousUntil = isGold ? resource.data.get('goldUntil', 0) : resource.data.get('premiumUntil', 0);
-        let planBase = previousUntil > nowMs() ? previousUntil : nowMs();
-        let ownerData = get(/databases/$(database)/documents/config/owner).data;
-        let ownerUid = ownerData.get('uid', '');
-        let ownerRef = /databases/$(database)/documents/users/$(ownerUid);
-        let ownerAfter = getAfter(ownerRef).data.get('orbs', 0);
-        return ownerUid is string && ownerUid.size() > 0 && ownerUid != userId
-          && changedKeys().hasOnly(['orbs','premiumUntil','premium','goldUntil','gold','plan','email'])
-          && orbsValid() && oldOrbs() - newOrbs() == expectedCost
-          && request.resource.data.plan == (isGold ? 'gold' : 'premium')
-          && request.resource.data.get('premium', false) == !isGold
-          && request.resource.data.get('gold', false) == isGold
-          && !(resource.data.get('plan', '') == 'premium'
-            ? resource.data.get('premiumUntil', 0) > nowMs()
-            : (resource.data.get('premium', false) == true || resource.data.get('premiumUntil', 0) > nowMs()))
-          && !(resource.data.get('plan', '') == 'gold'
-            ? resource.data.get('goldUntil', 0) > nowMs()
-            : (resource.data.get('gold', false) == true || resource.data.get('goldUntil', 0) > nowMs()))
-          && activeUntil is int && activeUntil > nowMs()
-          && activeUntil <= planBase + 30 * 86400000 + 600000
-          && (isGold ? request.resource.data.get('premiumUntil', 0) == 0 : request.resource.data.get('goldUntil', 0) == 0)
-          && ownerAfter == get(ownerRef).data.get('orbs', 0) + (isGold ? 625 : 250);
-      }
+        let premiumBase = resource.data.get('premiumUntil', 0) > nowMs()
+          ? resource.data.get('premiumUntil', 0)
+          : nowMs();
 
-      function isPremiumOwnerCredit() {
-        let ownerData = get(/databases/$(database)/documents/config/owner).data;
-        let ownerUid = ownerData.get('uid', '');
-        let buyerRef = /databases/$(database)/documents/users/$(request.auth.uid);
-        let buyerBefore = get(buyerRef).data;
-        let buyerAfter = getAfter(buyerRef).data;
-        let isGold = buyerAfter.get('plan', '') == 'gold';
-        let expectedCost = isGold ? 2500 : 1000;
-        let expectedShare = isGold ? 625 : 250;
-        let buyerUntil = isGold ? buyerAfter.get('goldUntil', 0) : buyerAfter.get('premiumUntil', 0);
-        return isLoggedIn() && ownerUid is string && ownerUid == userId && request.auth.uid != userId
-          && changedKeys().hasOnly(['orbs'])
-          && request.resource.data.get('orbs', 0) == resource.data.get('orbs', 0) + expectedShare
-          && buyerBefore.get('orbs', 0) - buyerAfter.get('orbs', 0) == expectedCost
-          && buyerAfter.get('plan', '') in ['premium','gold']
-          && buyerUntil is int && buyerUntil > nowMs()
-          && buyerUntil <= nowMs() + 30 * 86400000 + 600000
-          && (isGold ? buyerAfter.get('premiumUntil', 0) == 0 : buyerAfter.get('goldUntil', 0) == 0);
+        return changedKeys().hasOnly(['orbs', 'premiumUntil', 'email'])
+          && orbsValid()
+          && newOrbs() == oldOrbs() - 1000
+          && request.resource.data.premiumUntil is int
+          && request.resource.data.premiumUntil > nowMs()
+          && request.resource.data.premiumUntil <= premiumBase + 30 * 86400000 + 600000;
       }
 
       allow read: if isAdmin() || isOwner(userId);
@@ -1077,7 +568,13 @@ service cloud.firestore {
           && !request.resource.data.keys().hasAny([
             'premium', 'premiumUntil',
             'dailyChestDate', 'lastChestAt', 'lastDailyChestReward',
-            'missionDay', 'missionClaims', 'lastAdminOrbGrant'
+            'missionDay', 'missionClaims', 'lastAdminOrbGrant',
+            'chestInventory', 'gold', 'goldUntil', 'plan', 'totalXp', 'level', 'levelXp',
+            'levelNextXp', 'levelRank', 'xpLastEventId', 'xpUpdatedAt',
+            'shopTicketUses', 'shopDiscountPercent', 'shopDiscountUses',
+            'bonusSlotSpins', 'slotMachineUses', 'slotMachineLimit',
+            'slotMachineDay', 'lastSlotMachineReward',
+            'lastShopPurchaseId', 'lastShopGiftClaimId'
           ])
           && request.resource.data.get('orbs', 0) == 0
         );
@@ -1087,10 +584,7 @@ service cloud.firestore {
        * device authenticated with a backend-issued custom claim,
        * or by an admin.
        */
-      allow update: if isXpProgressUpdate()
-        || isAdmin()
-        || isPremiumOwnerCredit()
-        || isCustomShopSellerCredit()
+      allow update: if isAdmin()
         || (
           isOwner(userId)
           && emailOk(changedKeys())
@@ -1105,82 +599,44 @@ service cloud.firestore {
           && (
             !changedKeys().hasAny(economyKeys())
             || isStartBalance()
-            || isOwnerChestGrant()
-            || isSlotMachineSpin()
-            || isPremiumPurchase()
+            || isDailyChest()
+            || isMissionReward()
             || isRedeemReward()
-            || isShopChestPurchase()
-            || isShopGiftSend()
-            || isShopGiftClaim()
-            || isCustomShopBuyerPayment()
+            || isChestPurchase()
+            || isChestOpen()
+            || isOwnerChestGrant()
+            || isPremiumPurchase()
           )
         );
 
       allow delete: if isAdmin();
 
-
-      match /xpEvents/{eventId} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow create: if isOwner(userId)
-          && request.resource.data.keys().hasOnly(['event', 'points', 'createdAt'])
-          && request.resource.data.event is string
-          && request.resource.data.points == xpPointsFor(request.resource.data.event)
-          && request.resource.data.points >= 1
-          && request.resource.data.createdAt == request.time
-          && getAfter(/databases/$(database)/documents/users/$(userId)).data.xpLastEventId == eventId;
-        allow update, delete: if false;
-      }
-
-      match /xpDaily/{dayId} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow write: if false;
-      }
-
       match /purchaseReceipts/{purchaseId} {
-        allow read: if isAdmin() || isOwner(userId);
+  allow read: if isAdmin() || isOwner(userId);
 
-        allow create: if isOwner(userId)
-          && request.resource.data.keys().hasOnly([
-            'purchaseId', 'uid', 'email', 'item', 'itemType',
-            'costOrbs', 'ownerShareOrbs', 'ownerEmail',
-            'purchasedAt', 'purchasedAtMs', 'originalCostOrbs',
-            'ticketUsed', 'discountPercent'
-          ])
-          && request.resource.data.purchaseId == purchaseId
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.email is string
-          && request.resource.data.email.lower() == request.auth.token.email.lower()
-          && request.resource.data.item is string
-          && request.resource.data.itemType in ['chest', 'premium', 'gold']
-          && request.resource.data.costOrbs is int
-          && (
-            request.resource.data.itemType in ['premium', 'gold']
-            ? !request.resource.data.get('ticketUsed', false)
-            : request.resource.data.get('ticketUsed', false) is bool
-              && request.resource.data.get('discountPercent', 0) is int
-              && request.resource.data.get('originalCostOrbs', request.resource.data.costOrbs) is int
-          )
-          && (
-            request.resource.data.itemType in ['premium', 'gold']
-            ? request.resource.data.costOrbs > 0
-            : (
-              request.resource.data.get('ticketUsed', false) == true
-              ? request.resource.data.costOrbs == 0
-              : request.resource.data.costOrbs > 0
-            )
-          )
-          && (
-            (request.resource.data.itemType == 'premium'
-            ? (request.resource.data.costOrbs == 1000 && request.resource.data.ownerShareOrbs == 250 && request.resource.data.ownerEmail == 'adrian.wilczek@hotmail.com')
-            : request.resource.data.itemType == 'gold'
-              ? (request.resource.data.costOrbs == 2500 && request.resource.data.ownerShareOrbs == 625 && request.resource.data.ownerEmail == 'adrian.wilczek@hotmail.com')
-              : true)
-          )
-          && request.resource.data.purchasedAtMs is int
-          && request.resource.data.purchasedAt == request.time;
+  allow create: if isOwner(userId)
+    && request.resource.data.keys().hasOnly([
+      'purchaseId',
+      'uid',
+      'email',
+      'item',
+      'itemType',
+      'costOrbs',
+      'purchasedAt',
+      'purchasedAtMs'
+    ])
+    && request.resource.data.purchaseId == purchaseId
+    && request.resource.data.uid == request.auth.uid
+    && request.resource.data.email == request.auth.token.email
+    && request.resource.data.item is string
+    && request.resource.data.itemType in ['chest', 'premium']
+    && request.resource.data.costOrbs is int
+    && request.resource.data.costOrbs > 0
+    && request.resource.data.purchasedAtMs is int
+    && request.resource.data.purchasedAt == request.time;
 
-        allow update, delete: if false;
-      }
+  allow update, delete: if false;
+}
 
       /* =========================================================
          NEW DEVICE SIGN-IN APPROVALS
@@ -1227,7 +683,20 @@ service cloud.firestore {
        ========================================================= */
 
     match /mail/{mailId} {
-      allow create: if isLoggedIn();
+      allow create: if isLoggedIn()
+        && request.resource.data.keys().hasOnly(['to', 'message'])
+        && request.resource.data.to is string
+        && (
+          request.resource.data.to == request.auth.token.email
+          || request.resource.data.to == get(
+            /databases/$(database)/documents/users/$(request.auth.uid)
+          ).data.get('parentalControl', {}).get('parentEmail', '')
+        )
+        && request.resource.data.message.keys().hasOnly(['subject', 'text'])
+        && request.resource.data.message.subject is string
+        && request.resource.data.message.subject.size() <= 200
+        && request.resource.data.message.text is string
+        && request.resource.data.message.text.size() <= 2000;
     }
 
     /* =========================================================
@@ -1466,122 +935,142 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+          // =========================================================
+      // PREMIUM: 25% ceny zakupu trafia na konto właściciela
+      // Cena Premium: 1000 Orbs
+      // Udział właściciela: 250 Orbs
+      // =========================================================
+
+      function isPremiumPurchase() {
+        let ownerData = get(
+          /databases/$(database)/documents/config/owner
+        ).data;
+
+        let ownerUid = ownerData.get('uid', '');
+
+        let ownerRef = /databases/$(database)/documents/users/$(ownerUid);
+
+        let ownerBefore = get(ownerRef).data.get('orbs', 0);
+        let ownerAfter = getAfter(ownerRef).data.get('orbs', 0);
+
+        let premiumBase = resource.data.get('premiumUntil', 0) > request.time.toMillis()
+          ? resource.data.get('premiumUntil', 0)
+          : request.time.toMillis();
+
+        return request.auth != null
+          && ownerUid is string
+          && ownerUid.size() > 0
+          && ownerUid != userId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['orbs', 'premiumUntil', 'email'])
+          && request.resource.data.get('orbs', 0) is int
+          && resource.data.get('orbs', 0) - request.resource.data.get('orbs', 0) == 1000
+          && request.resource.data.get('premiumUntil', 0) is int
+          && request.resource.data.premiumUntil > request.time.toMillis()
+          && request.resource.data.premiumUntil <= premiumBase + 30 * 86400000 + 600000
+          && ownerAfter == ownerBefore + 250;
+      }
+
+      function isPremiumOwnerCredit() {
+        let ownerData = get(
+          /databases/$(database)/documents/config/owner
+        ).data;
+
+        let ownerUid = ownerData.get('uid', '');
+
+        let buyerRef = /databases/$(database)/documents/users/$(request.auth.uid);
+        let buyerBefore = get(buyerRef).data;
+        let buyerAfter = getAfter(buyerRef).data;
+
+        return request.auth != null
+          && ownerUid is string
+          && ownerUid == userId
+          && request.auth.uid != ownerUid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['orbs'])
+          && request.resource.data.get('orbs', 0)
+            == resource.data.get('orbs', 0) + 250
+          && buyerBefore.get('orbs', 0) - buyerAfter.get('orbs', 0) == 1000
+          && buyerAfter.get('premiumUntil', 0) is int
+          && buyerAfter.get('premiumUntil', 0) > request.time.toMillis();
+      }
+
+      
     /* =========================================================
+       TIC TAC TOE FRIEND MATCHES
+       ========================================================= */
+
+    match /ticTacToeInvites/{inviteId} {
+      function isPlayer() {
+        return isLoggedIn()
+          && request.auth.token.email != null
+          && (
+            resource.data.from == request.auth.token.email
+            || resource.data.to == request.auth.token.email
+          );
+      }
+
+      allow create: if isLoggedIn()
+        && request.resource.data.from == request.auth.token.email
+        && request.resource.data.to is string
+        && request.resource.data.to != request.auth.token.email
+        && request.resource.data.status == 'pending'
+        && request.resource.data.board is list
+        && request.resource.data.board.size() == 9
+        && request.resource.data.turn == 'X';
+
+      allow read: if isPlayer();
+
+      allow update: if isPlayer()
+        && request.resource.data.from == resource.data.from
+        && request.resource.data.to == resource.data.to
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'status',
+            'board',
+            'turn',
+            'acceptedAt',
+            'lastMoveAt',
+            'winner'
+          ])
+        && (
+          (
+            resource.data.status == 'pending'
+            && request.auth.token.email == resource.data.to
+            && request.resource.data.status in [
+              'accepted',
+              'declined'
+            ]
+          )
+          ||
+          (
+            resource.data.status == 'accepted'
+            && request.resource.data.status in [
+              'accepted',
+              'finished'
+            ]
+            && request.resource.data.board is list
+            && request.resource.data.board.size() == 9
+            && request.resource.data.turn in ['X', 'O']
+          )
+        );
+
+      allow delete: if false;
+    }
+
+        /* =========================================================
        NEOFIND BROWSER · DEVICE TRANSFER
        ========================================================= */
 
     match /browserDevices/{deviceCode} {
       allow get: if isLoggedIn();
-      allow list: if isOwnerAccount();
-      allow create: if isLoggedIn() && deviceCode != 'dv00-0000-0000-0000'
-        && deviceCode.matches('^dv[A-Za-z0-9]{2}(-[A-Za-z0-9]{4}){3}$')
-        && request.resource.data.keys().hasOnly(['uid','createdAt'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time;
-      allow update, delete: if false;
-      match /inbox/{messageId} {
-        function ownsInboxDevice(){return isLoggedIn() && get(/databases/$(database)/documents/browserDevices/$(deviceCode)).data.uid==request.auth.uid;}
-        function senderOwnsDevice(){return isLoggedIn() && request.resource.data.fromCode is string && get(/databases/$(database)/documents/browserDevices/$(request.resource.data.fromCode)).data.uid==request.auth.uid;}
-        allow get,list: if ownsInboxDevice() || (deviceCode=='dv00-0000-0000-0000' && isLoggedIn());
-        allow create: if (
-          deviceCode!='dv00-0000-0000-0000' && isLoggedIn()
-          && request.resource.data.keys().hasOnly(['fromUid','fromCode','toUid','toCode','kind','title','text','url','createdAt'])
-          && request.resource.data.fromUid==request.auth.uid && senderOwnsDevice()
-          && request.resource.data.toCode==deviceCode
-          && request.resource.data.toUid==get(/databases/$(database)/documents/browserDevices/$(deviceCode)).data.uid
-          && request.resource.data.kind in ['text','link','page','image','video','audio']
-          && request.resource.data.title is string && request.resource.data.title.size()<=200
-          && request.resource.data.text is string && request.resource.data.text.size()<=20000
-          && request.resource.data.url is string && request.resource.data.url.size()<=2048
-          && request.resource.data.createdAt is timestamp && request.resource.data.createdAt<=request.time
-        ) || (
-          isOwnerAccount()
-          && ((deviceCode=='dv00-0000-0000-0000' && request.resource.data.toUid=='system' && request.resource.data.toCode=='dv00-0000-0000-0000')
-            || (deviceCode!='dv00-0000-0000-0000' && request.resource.data.toUid==get(/databases/$(database)/documents/browserDevices/$(deviceCode)).data.uid && request.resource.data.toCode==deviceCode))
-          && request.resource.data.keys().hasOnly(['fromUid','fromCode','toUid','toCode','kind','title','text','url','createdAt'])
-          && request.resource.data.fromUid==request.auth.uid && request.resource.data.fromCode=='dv00-0000-0000-0000'
-          && request.resource.data.kind=='system'
-          && request.resource.data.title is string && request.resource.data.title.size()>0 && request.resource.data.title.size()<=200
-          && request.resource.data.text is string && request.resource.data.text.size()>0 && request.resource.data.text.size()<=10000
-          && request.resource.data.url=='' && request.resource.data.createdAt is timestamp && request.resource.data.createdAt<=request.time
-        );
-        allow update: if false;
-        allow delete: if ownsInboxDevice();
-      }
-    }
-
-    /* =========================================================
-       NEOAI CHATS AND MEMORY
-       ========================================================= */
-
-    match /neoAiChats/{chatId} {
-      allow read: if isLoggedIn() && resource.data.uid == request.auth.uid;
+      allow list: if false;
 
       allow create: if isLoggedIn()
-        && request.resource.data.keys().hasOnly([
-          'uid', 'title', 'pinned', 'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.title is string
-        && request.resource.data.title.size() <= 100
-        && request.resource.data.pinned is bool;
-
-      allow update: if isLoggedIn()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == resource.data.uid
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['title', 'pinned', 'updatedAt'])
-        && request.resource.data.title is string
-        && request.resource.data.title.size() <= 100
-        && request.resource.data.pinned is bool;
-
-      allow delete: if isLoggedIn() && resource.data.uid == request.auth.uid;
-
-      match /messages/{messageId} {
-        function ownsChat() {
-          return isLoggedIn()
-            && get(/databases/$(database)/documents/neoAiChats/$(chatId)).data.uid == request.auth.uid;
-        }
-
-        allow read: if ownsChat();
-
-        allow create: if ownsChat()
-          && request.resource.data.keys().hasOnly([
-            'uid', 'role', 'content', 'createdAt'
-          ])
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.role in ['user', 'assistant']
-          && request.resource.data.content is string
-          && request.resource.data.content.size() <= 30000;
-
-        allow update: if false;
-        allow delete: if ownsChat();
-      }
-    }
-
-    match /neoAiMemory/{userId} {
-      allow read: if isOwner(userId);
-      allow create, update: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['uid', 'summary', 'updatedAt'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.summary is string
-        && request.resource.data.summary.size() <= 10000;
-      allow delete: if isOwner(userId);
-    }
-
-    /* =========================================================
-       DEFAULT DENY
-       ========================================================= */
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-})
+        && deviceCode.matches('^dv[A-Za-z0-9]{2}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$')
         && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.createdAt <= request.time;
+        && request.resource.data.createdAt is timestamp;
 
       allow update, delete: if false;
 
@@ -1597,33 +1086,9 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/browserDevices/$(request.resource.data.fromCode)).data.uid == request.auth.uid;
         }
 
-        allow get, list: if ownsInboxDevice()
-          || (deviceCode == 'dv00-0000-0000-0000' && isLoggedIn());
+        allow get, list: if ownsInboxDevice();
 
-        allow create: if (
-          deviceCode == 'dv00-0000-0000-0000'
-          && isOwnerAccount()
-          && request.resource.data.keys().hasOnly([
-            'fromUid', 'fromCode', 'toUid', 'toCode',
-            'kind', 'title', 'text', 'url', 'createdAt'
-          ])
-          && request.resource.data.fromUid == request.auth.uid
-          && request.resource.data.fromCode == 'dv00-0000-0000-0000'
-          && request.resource.data.toUid == 'system'
-          && request.resource.data.toCode == 'dv00-0000-0000-0000'
-          && request.resource.data.kind == 'system'
-          && request.resource.data.title is string
-          && request.resource.data.title.size() > 0
-          && request.resource.data.title.size() <= 200
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 10000
-          && request.resource.data.url == ''
-          && request.resource.data.createdAt is timestamp
-          && request.resource.data.createdAt <= request.time
-        ) || (
-          deviceCode != 'dv00-0000-0000-0000'
-          && isLoggedIn()
+        allow create: if isLoggedIn()
           && request.resource.data.keys().hasOnly([
             'fromUid', 'fromCode', 'toUid', 'toCode',
             'kind', 'title', 'text', 'url', 'createdAt'
@@ -1641,14 +1106,291 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 20000
           && request.resource.data.url is string
           && request.resource.data.url.size() <= 2048
-          && request.resource.data.createdAt is timestamp
-          && request.resource.data.createdAt <= request.time
-        );
+          && request.resource.data.createdAt is timestamp;
 
         allow update: if false;
         allow delete: if ownsInboxDevice();
       }
     }
+
+    match /browserDevices/{deviceCode} {
+  allow get: if isLoggedIn()
+    && (
+      deviceCode != 'dv00-0000-0000-0000'
+      || true
+    );
+
+  allow list: if false;
+
+  allow create: if isLoggedIn()
+    && deviceCode != 'dv00-0000-0000-0000'
+    && deviceCode.matches(
+      '^dv[A-Za-z0-9]{2}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$'
+    )
+    && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+    && request.resource.data.uid == request.auth.uid
+    && request.resource.data.createdAt is timestamp;
+
+  allow update, delete: if false;
+
+  match /inbox/{messageId} {
+    function ownsInboxDevice() {
+      return isLoggedIn()
+        && get(
+          /databases/$(database)/documents/browserDevices/$(deviceCode)
+        ).data.uid == request.auth.uid;
+    }
+
+    function senderOwnsDevice() {
+      return isLoggedIn()
+        && request.resource.data.fromCode is string
+        && get(
+          /databases/$(database)/documents/browserDevices/$(request.resource.data.fromCode)
+        ).data.uid == request.auth.uid;
+    }
+
+    allow get, list: if ownsInboxDevice()
+      || (
+        deviceCode == 'dv00-0000-0000-0000'
+        && isLoggedIn()
+      );
+
+    allow create: if (
+      deviceCode == 'dv00-0000-0000-0000'
+      && isOwnerAccount()
+      && request.resource.data.fromUid == request.auth.uid
+      && request.resource.data.fromCode == 'dv00-0000-0000-0000'
+      && request.resource.data.toUid == 'system'
+      && request.resource.data.toCode == 'dv00-0000-0000-0000'
+      && request.resource.data.kind == 'system'
+      && request.resource.data.title is string
+      && request.resource.data.title.size() > 0
+      && request.resource.data.title.size() <= 200
+      && request.resource.data.text is string
+      && request.resource.data.text.size() > 0
+      && request.resource.data.text.size() <= 10000
+      && request.resource.data.url == ''
+      && request.resource.data.createdAt is timestamp
+    ) || (
+      deviceCode != 'dv00-0000-0000-0000'
+      && isLoggedIn()
+      && request.resource.data.keys().hasOnly([
+        'fromUid', 'fromCode', 'toUid', 'toCode',
+        'kind', 'title', 'text', 'url', 'createdAt'
+      ])
+      && request.resource.data.fromUid == request.auth.uid
+      && senderOwnsDevice()
+      && request.resource.data.toCode == deviceCode
+      && request.resource.data.toUid == get(
+        /databases/$(database)/documents/browserDevices/$(deviceCode)
+      ).data.uid
+      && request.resource.data.kind in [
+        'text', 'link', 'page', 'image', 'video', 'audio'
+      ]
+      && request.resource.data.title is string
+      && request.resource.data.title.size() <= 200
+      && request.resource.data.text is string
+      && request.resource.data.text.size() <= 20000
+      && request.resource.data.url is string
+      && request.resource.data.url.size() <= 2048
+      && request.resource.data.createdAt is timestamp
+    );
+
+    allow update: if false;
+    allow delete: if ownsInboxDevice();
+  }
+}
+
+/* =========================================================
+   NEOFIND SHOP TICKETS & GIFT CODES
+   ========================================================= */
+
+match /redeemCodes/{codeId} {
+  allow get: if request.auth != null;
+  allow list: if isAdmin();
+  allow create, update, delete: if isAdmin();
+}
+
+match /redeemClaims/{claimId} {
+  allow read: if isAdmin()
+    || (
+      request.auth != null
+      && resource.data.uid == request.auth.uid
+    );
+
+  allow create: if request.auth != null
+    && request.resource.data.uid == request.auth.uid
+    && request.resource.data.codeId is string
+    && request.resource.data.scope in ['global', 'user']
+    && request.resource.data.redeemedAt == request.time
+    && (
+      (
+        request.resource.data.scope == 'global'
+        && claimId == request.resource.data.codeId
+        && get(
+          /databases/$(database)/documents/redeemCodes/$(request.resource.data.codeId)
+        ).data.scope == 'global'
+      )
+      ||
+      (
+        request.resource.data.scope == 'user'
+        && claimId == request.resource.data.codeId + '_' + request.auth.uid
+        && get(
+          /databases/$(database)/documents/redeemCodes/$(request.resource.data.codeId)
+        ).data.scope == 'user'
+      )
+    );
+
+  allow update, delete: if isAdmin();
+}
+
+match /xpEvents/{eventId} {
+  allow read: if isOwner(userId) || isAdmin();
+
+  allow create: if isOwner(userId)
+    && request.resource.data.keys().hasOnly([
+      'event',
+      'points',
+      'createdAt'
+    ])
+    && request.resource.data.event is string
+    && request.resource.data.points == xpPointsFor(request.resource.data.event)
+    && request.resource.data.points >= 1
+    && request.resource.data.createdAt == request.time
+    && getAfter(
+      /databases/$(database)/documents/users/$(userId)
+    ).data.xpLastEventId == eventId;
+
+  allow update, delete: if false;
+}
+
+match /xpDaily/{dayId} {
+  allow read: if isOwner(userId) || isAdmin();
+  allow write: if false;
+}
+
+
+function xpPointsFor(event) {
+  return event == 'browser_new_domain' ? 2
+    : event == 'browser_daily_open' ? 5
+    : event == 'browser_install_extension' ? 3
+    : event == 'browser_slot_spin' ? 2
+    : event == 'browser_chest_normal' ? 10
+    : event == 'browser_chest_rare' ? 25
+    : event == 'browser_chest_epic' ? 50
+    : event == 'browser_chest_neofind' ? 100
+    : event == 'browser_premium_purchase' ? 5000
+    : event == 'browser_bookmark_add' ? 2
+    : event == 'browser_theme_create' ? 15
+    : event == 'browser_wallpaper_change' ? 2
+    : event == 'browser_translator_use' ? 2
+    : event == 'browser_calculator_use' ? 1
+    : event == 'browser_new_tab' ? 1
+    : event == 'browser_picture_in_picture' ? 3
+    : event == 'browser_first_sync' ? 25
+    : event == 'browser_update' ? 5
+    : event == 'arcade_play' ? 3
+    : event == 'arcade_first_game' ? 10
+    : event == 'report_submit' ? 2
+    : event == 'rating_submit' ? 10
+    : event == 'friend_add' ? 5
+    : event == 'message_send' ? 1
+    : event == 'web_theme_create' ? 15
+    : event == 'daily_mission_complete' ? 10
+    : event == 'weekly_mission_complete' ? 50
+    : event == 'neoai_first_open' ? 25
+    : 0;
+}
+
+function isXpProgressUpdate() {
+  let eventId = request.resource.data.get('xpLastEventId', '');
+  let eventPath = /databases/$(database)/documents/users/$(userId)/xpEvents/$(eventId);
+  let event = getAfter(eventPath).data;
+  let gained = request.resource.data.totalXp - resource.data.get('totalXp', 0);
+
+  return isOwner(userId)
+    && changedKeys().hasOnly([
+      'totalXp',
+      'level',
+      'levelXp',
+      'levelNextXp',
+      'levelRank',
+      'xpLastEventId',
+      'xpUpdatedAt'
+    ])
+    && eventId is string
+    && eventId.size() > 0
+    && existsAfter(eventPath)
+    && event.points == gained
+    && event.points == xpPointsFor(event.event)
+    && request.resource.data.totalXp is int
+    && gained >= 1
+    && gained <= 5000
+    && request.resource.data.level is int
+    && request.resource.data.level >= 0
+    && request.resource.data.levelXp is int
+    && request.resource.data.levelXp >= 0
+    && request.resource.data.levelNextXp is int
+    && request.resource.data.levelNextXp > 0
+    && request.resource.data.levelRank is string
+    && request.resource.data.xpUpdatedAt == request.time;
+}
+
+// CUSTOM SHOP ORDERS
+match /customShopOrders/{orderId} {
+
+  function shopExists() {
+    return request.resource.data.shopId is string
+      && exists(
+        /databases/$(database)/documents/customShops/$(request.resource.data.shopId)
+      );
+  }
+
+  function shopOwner() {
+    return isLoggedIn()
+      && resource.data.shopId is string
+      && get(
+        /databases/$(database)/documents/customShops/$(resource.data.shopId)
+      ).data.ownerUid == request.auth.uid;
+  }
+
+  // Kupujący i właściciel sklepu mogą odczytać zamówienie.
+  allow read: if isLoggedIn()
+    && (
+      resource.data.buyerUid == request.auth.uid
+      || shopOwner()
+      || isAdmin()
+    );
+
+  // Użytkownik może złożyć zamówienie.
+  allow create: if isLoggedIn()
+    && request.resource.data.keys().hasOnly([
+      'shopId',
+      'productId',
+      'buyerUid',
+      'quantity',
+      'status',
+      'createdAt'
+    ])
+    && request.resource.data.buyerUid == request.auth.uid
+    && request.resource.data.productId is string
+    && request.resource.data.productId.size() > 0
+    && request.resource.data.shopId is string
+    && request.resource.data.quantity is int
+    && request.resource.data.quantity >= 1
+    && request.resource.data.quantity <= 10
+    && request.resource.data.status == 'pending'
+    && request.resource.data.createdAt == request.time
+    && shopExists()
+    && get(
+      /databases/$(database)/documents/customShops/$(request.resource.data.shopId)
+    ).data.ownerUid != request.auth.uid;
+
+  // Statusu zamówienia nie zmienia klient.
+  // Robi to zaufany backend.
+  allow update, delete: if false;
+}
+
 
     /* =========================================================
        DEFAULT DENY
