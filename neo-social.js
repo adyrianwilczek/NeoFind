@@ -1171,8 +1171,6 @@
 
         return {
             uid,
-            email:
-                user?.email || "",
             username:
                 user?.displayName ||
                 "NeoUser",
@@ -1223,8 +1221,7 @@
             if (!snap.exists) {
 
                 let baseHandle =
-                    (user.email || "user")
-                        .split("@")[0]
+                    (user.displayName || "user" + user.uid.slice(0, 6))
                         .replace(
                             /[^a-zA-Z0-9_]/g,
                             ""
@@ -1243,8 +1240,6 @@
                 const profile = {
                     uid:
                         user.uid,
-                    email:
-                        user.email || "",
                     username:
                         user.displayName ||
                         "NeoUser",
@@ -1283,26 +1278,6 @@
                     user.uid,
                 ...snap.data()
             };
-
-            if (
-                user.email &&
-                profile.email !==
-                    user.email
-            ) {
-                await ref.set(
-                    {
-                        email:
-                            user.email
-                    },
-                    {
-                        merge:
-                            true
-                    }
-                );
-
-                profile.email =
-                    user.email;
-            }
 
             return profile;
 
@@ -2633,10 +2608,6 @@
                     uid:
                         user.uid,
 
-                    email:
-                        user.email ||
-                        "",
-
                     username:
                         profile.username ||
                         user.displayName ||
@@ -3896,10 +3867,6 @@
                     uid:
                         user.uid,
 
-                    email:
-                        user.email ||
-                        "",
-
                     username:
                         profile.username ||
                         user.displayName ||
@@ -4091,10 +4058,6 @@
                 .add({
                     uid:
                         user.uid,
-
-                    email:
-                        user.email ||
-                        "",
 
                     username:
                         profile.username ||
@@ -4776,10 +4739,6 @@
                 {
                     uid:
                         user.uid,
-
-                    email:
-                        user.email ||
-                        "",
 
                     username:
                         username,
@@ -5895,16 +5854,6 @@
                         <div
                             class="ns-muted">
 
-                            ${esc(
-                                profile.email ||
-                                ""
-                            )}
-
-                        </div>
-
-                        <div
-                            class="ns-muted">
-
                             Followers:
                             ${Number(
                                 profile.followers ||
@@ -6045,7 +5994,7 @@
             const result =
                 await db
                     .collection(
-                        NS.profiles
+                        "users"
                     )
                     .where(
                         "email",
@@ -6064,9 +6013,13 @@
                 return;
             }
 
-            await result
-                .docs[0]
-                .ref
+            await db
+                .collection(
+                    NS.profiles
+                )
+                .doc(
+                    result.docs[0].id
+                )
                 .set(
                     {
                         verified:
@@ -6077,7 +6030,7 @@
 
                         verifiedBy:
                             currentUser()
-                                ?.email ||
+                                ?.uid ||
                             ""
                     },
                     {
@@ -6342,7 +6295,12 @@
                 .map(normalizeEmail)
                 .includes(
                     normalizeEmail(
-                        targetProfile.email
+                        (await db
+                            .collection("users")
+                            .doc(uid)
+                            .get())
+                            .data()
+                            ?.email
                     )
                 )
         ) {
