@@ -394,6 +394,64 @@ service cloud.firestore {
     }
 
     /* =========================================================
+       CUSTOM SHOP ORDERS
+       ========================================================= */
+
+    match /customShopOrders/{orderId} {
+
+      function shopExists() {
+        return request.resource.data.shopId is string
+          && exists(
+            /databases/$(database)/documents/customShops/$(request.resource.data.shopId)
+          );
+      }
+
+      function shopOwner() {
+        return isLoggedIn()
+          && resource.data.shopId is string
+          && get(
+            /databases/$(database)/documents/customShops/$(resource.data.shopId)
+          ).data.ownerUid == request.auth.uid;
+      }
+
+      // Kupujący, właściciel sklepu i administrator mogą odczytać zamówienie.
+      allow read: if isLoggedIn()
+        && (
+          resource.data.buyerUid == request.auth.uid
+          || shopOwner()
+          || isAdmin()
+        );
+
+      // Klient może utworzyć wyłącznie oczekujące zamówienie dla innego sklepu.
+      // Backend musi ponownie zweryfikować produkt, cenę, saldo i dostępność.
+      allow create: if isLoggedIn()
+        && request.resource.data.keys().hasOnly([
+          'shopId',
+          'productId',
+          'buyerUid',
+          'quantity',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.buyerUid == request.auth.uid
+        && request.resource.data.productId is string
+        && request.resource.data.productId.size() > 0
+        && request.resource.data.shopId is string
+        && request.resource.data.quantity is int
+        && request.resource.data.quantity >= 1
+        && request.resource.data.quantity <= 10
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && shopExists()
+        && get(
+          /databases/$(database)/documents/customShops/$(request.resource.data.shopId)
+        ).data.ownerUid != request.auth.uid;
+
+      // Status i rozliczenia zmienia wyłącznie zaufany backend (Admin SDK).
+      allow update, delete: if false;
+    }
+
+    /* =========================================================
        USERS AND ECONOMY
        ========================================================= */
 
