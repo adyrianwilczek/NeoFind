@@ -608,7 +608,8 @@ function renderSidebarApps() {
     if(!enabled[key]) return;
     const button=document.createElement("button"); button.type="button"; button.className="side-icon";
     button.title=app.label; button.setAttribute("aria-label","Open "+app.label);
-    const icon=document.createElement("span"); icon.textContent=app.icon; button.append(icon);
+    const icon=document.createElement("img"); icon.className="side-app-icon"; icon.alt=""; icon.src=new URL("/favicon.ico",app.url).href;
+    icon.addEventListener("error",()=>{const letter=document.createElement("span"); letter.className="side-app-letter"; letter.textContent=app.label[0]; icon.replaceWith(letter);},{once:true}); button.append(icon);
     button.addEventListener("click",()=>window.neoBrowser.createTab(app.url)); host.append(button);
   });
 }
