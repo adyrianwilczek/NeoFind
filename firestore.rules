@@ -781,9 +781,19 @@ service cloud.firestore {
     match /socialPosts/{postId} {
       allow read: if true;
 
-      allow create: if isLoggedIn()
+      allow create: if (
+        isLoggedIn()
         && request.resource.data.uid == request.auth.uid
-        && noPublicEmail();
+        && noPublicEmail()
+      ) || (
+        isOwnerAccount()
+        && postId.matches('^demo_post_[0-9]{3}$')
+        && request.resource.data.demoContent == true
+        && request.resource.data.uid is string
+        && request.resource.data.uid.matches('^neosocial_demo_user_[0-9]+$')
+        && request.resource.data.moderationStatus in ['approved', 'pending']
+        && noPublicEmail()
+      );
 
       allow update: if isLoggedIn()
         && (
@@ -806,9 +816,19 @@ service cloud.firestore {
     match /socialReels/{reelId} {
       allow read: if true;
 
-      allow create: if isLoggedIn()
+      allow create: if (
+        isLoggedIn()
         && request.resource.data.uid == request.auth.uid
-        && noPublicEmail();
+        && noPublicEmail()
+      ) || (
+        isOwnerAccount()
+        && reelId.matches('^demo_reel_[0-9]{3}$')
+        && request.resource.data.demoContent == true
+        && request.resource.data.uid is string
+        && request.resource.data.uid.matches('^neosocial_demo_user_[0-9]+$')
+        && request.resource.data.moderationStatus in ['approved', 'pending']
+        && noPublicEmail()
+      );
 
       allow update: if isLoggedIn()
         && (
