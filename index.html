@@ -3762,9 +3762,11 @@ function updateDidYouKnow(){
 
 /* 🔎 HIGHLIGHT */
 function highlight(text, query){
-    if(!query) return text;
-    const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-    return text.replace(regex, '<mark style="background:#00ccff33; color:white; border-radius:3px; padding:0 2px;">$1</mark>');
+    const safeText = escapeHtml(text || "");
+    if(!query) return safeText;
+    const safeQuery = escapeHtml(query);
+    const regex = new RegExp(`(${safeQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+    return safeText.replace(regex, '<mark style="background:#00ccff33; color:white; border-radius:3px; padding:0 2px;">$1</mark>');
 }
 
 /* 🤖 AI */
@@ -4338,11 +4340,12 @@ if(badWord && badWord !== lastBadWord){
 }
 results.innerHTML = filtered.map((item) => {
     const fullIndex = list.indexOf(item);
+    const link = /^https?:\/\//i.test(item.link || "") ? item.link : "#";
     return `
     <div class="result">
-        <a href="${item.link}" target="_blank">${highlight(item.title, value)}</a>
+        <a href="${escapeHtml(link)}" target="_blank" rel="noopener">${highlight(item.title, value)}</a>
         <span class="star ${isFavorite(item) ? 'active' : ''}" onclick="toggleFavorite(${fullIndex})">★</span>
-        <button onclick="copyLink('${item.link}')" style="padding:3px 8px; font-size:12px; margin-left:8px; border-radius:8px;">🔗 Copy</button>
+        <button onclick="copyLink(${escapeHtml(JSON.stringify(link))})" style="padding:3px 8px; font-size:12px; margin-left:8px; border-radius:8px;">🔗 Copy</button>
         <p>${highlight(item.desc, value)}</p>
     </div>
     `;
@@ -8391,7 +8394,7 @@ function renderLogs() {
         return;
     }
     output.innerHTML = APP_LOG_DATABASE.map(log => {
-        return `<div class="log-row"><span class="log-ts">[${log.timestamp}]</span><span class="log-tag ${log.className}">[${log.tag}]</span><span class="log-msg">${log.message}</span></div>`;
+        return `<div class="log-row"><span class="log-ts">[${escapeHtml(log.timestamp)}]</span><span class="log-tag ${escapeHtml(log.className)}">[${escapeHtml(log.tag)}]</span><span class="log-msg">${escapeHtml(log.message)}</span></div>`;
     }).join('');
     output.scrollTop = output.scrollHeight;
 }
