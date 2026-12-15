@@ -1107,7 +1107,7 @@
                     .collection(
                         collectionName
                     )
-                    .limit(100)
+                    .limit(300)
                     .get();
 
             return result.docs
@@ -1698,9 +1698,7 @@
         main
     ) {
         const posts =
-            await getDocs(
-                NS.posts
-            );
+            (await getDocs(NS.posts)).filter(post => post.moderationStatus !== "pending" && post.moderationStatus !== "removed");
 
         main.innerHTML = `
             <div class="ns-feed">
@@ -2814,9 +2812,7 @@
         main
     ) {
         const reels =
-            await getDocs(
-                NS.reels
-            );
+            (await getDocs(NS.reels)).filter(reel => reel.moderationStatus !== "pending" && reel.moderationStatus !== "removed");
 
         main.innerHTML = `
             <section
@@ -5501,6 +5497,175 @@
             );
     }
 
+
+    /* =========================================================
+       NEOSOCIAL DEMO DATA + MODERATION QUEUE
+       ========================================================= */
+
+    const DEMO_SEED_MARKER = "NEOSOCIAL_DEMO_SEED_V1";
+
+    const DEMO_AUTHORS = [
+        ["PixelFox","pixelfox"],["KubaCraft","kubacraft"],["LenaTech","lenatech"],
+        ["MatiPlay","matiplay"],["NelaDraws","neladraws"],["BytePilot","bytepilot"],
+        ["OlekBuilds","olekbuilds"],["MilaWorld","milaworld"],["CraftyCat","craftycat"],
+        ["NovaGamer","novagamer"],["ZuziaOnline","zuziaonline"],["BlockMaster","blockmaster"],
+        ["EchoPixel","echopixel"],["TomekDev","tomekdev"],["BlueComet","bluecomet"],
+        ["AriStudio","aristudio"],["FrostByte","frostbyte"],["MikoPlay","mikoplay"],
+        ["LunaBuild","lunabuild"],["QuestKid","questkid"],["NeoRider","neorider"],
+        ["CloudyFox","cloudyfox"],["CraftNova","craftnova"],["PixelMango","pixelmango"],
+        ["GameOrbit","gameorbit"]
+    ];
+
+    const DEMO_POST_TEXTS = [
+        "Dzisiaj zbudowałem małą bazę w Minecraft. Jaki następny projekt?",
+        "Mój ranking gier zmienia się co tydzień. Co teraz gracie?",
+        "Testuję nowy układ pulpitu. Minimalizm czy dużo widżetów?",
+        "Znalazłem świetny seed do spokojnego survivalu.",
+        "Wieczór z dobrą muzyką i projektem programistycznym.",
+        "Jaki był wasz pierwszy świat w Minecraft?",
+        "Mały postęp w nauce JavaScript. Dzisiaj funkcje!",
+        "Czy ktoś jeszcze kolekcjonuje stare karty i gadżety?",
+        "Zrobiłem własną ikonę do projektu. Wersja druga jest lepsza?",
+        "Weekendowy plan: budowanie, testowanie i odpoczynek.",
+        "Najlepsza rzecz w grach sandboxowych? Wolność tworzenia.",
+        "Próbuję nauczyć się kilku zwrotów po francusku.",
+        "Nowy pomysł na mapę: opuszczona stacja badawcza.",
+        "Dzisiaj polecam odkrywanie małych, niezależnych gier.",
+        "Czy wolicie grać solo, czy ze znajomymi?",
+        "Mój projekt dostał dziś małą aktualizację.",
+        "Zrobiłem porządek w folderach. Satysfakcja 10/10.",
+        "Który biom Minecrafta ma najlepszy klimat?",
+        "Krótka przerwa od ekranu, potem wracam do kodowania.",
+        "Podzielcie się pomysłami na kreatywne budowle."
+    ];
+
+    const DEMO_REEL_CAPTIONS = [
+        "Szybki pokaz mojej nowej budowli!",
+        "Ten widok w Minecraft jest niesamowity.",
+        "Mały timelapse z dzisiejszego projektu.",
+        "Przed i po: porządek na biurku.",
+        "Kiedy wreszcie działa kod po godzinie debugowania.",
+        "Nowy pomysł na bazę. Część pierwsza.",
+        "Kilka sekund z mojej ulubionej gry.",
+        "Testuję nietypowy pomysł na mapę.",
+        "Mały gamingowy moment dnia.",
+        "Proces tworzenia ikony w kilku krokach.",
+        "Zobaczcie ten zachód słońca w grze.",
+        "Krótki poradnik: organizacja projektu.",
+        "Moja kolekcja w kilku ujęciach.",
+        "Budowa średniowiecznego rynku, etap drugi.",
+        "Dzisiaj kreatywność wygrała z planem."
+    ];
+
+    const DEMO_PENDING_TEXTS = [
+        ["spam","SUPER OFERTA!!! Kliknij podejrzany link i odbierz darmowe nagrody!!!"],
+        ["harassment","Nikt nie chce oglądać twoich postów. Przestań tu publikować."],
+        ["misinformation","FAKT: wyłączenie Wi-Fi sprawia, że komputer działa dwa razy szybciej. (To nieprawda)"],
+        ["impersonation","Oficjalne konto administratora NeoFind. Podaj hasło, aby odebrać odznakę."],
+        ["inappropriate","Obrażanie innych użytkowników i wyśmiewanie ich zainteresowań."],
+        ["spam","DARMOWE PREMIUM DLA KAŻDEGO!!! Powtarzam: kliknij mój profil!!!"],
+        ["harassment","Ten użytkownik jest beznadziejny i powinien zniknąć z tej społeczności."],
+        ["misinformation","Fałszywa wiadomość: NeoFind zamyka wszystkie konta jutro."],
+        ["spam","Zarabiaj natychmiast! Gwarantowany zysk bez żadnego ryzyka!"],
+        ["inappropriate","Wulgarny komentarz atakujący konkretną osobę."],
+        ["impersonation","Jestem twórcą NeoFind. Wyślij mi swoje dane logowania."],
+        ["harassment","Seria obraźliwych komentarzy skierowanych do innego twórcy."],
+        ["misinformation","Nieprawdziwa informacja przedstawiona jako oficjalny komunikat."],
+        ["spam","Reklama powtarzana wielokrotnie, niezwiązana z tematem społeczności."],
+        ["inappropriate","Treść niezgodna z zasadami bezpiecznej społeczności."]
+    ];
+
+    function demoAuthor(index) {
+        const author = DEMO_AUTHORS[index % DEMO_AUTHORS.length];
+        return { username: author[0], handle: author[1], uid: "neosocial_demo_user_" + (index % DEMO_AUTHORS.length + 1), avatar: DEFAULT_AVATAR, verified: false };
+    }
+
+    async function seedNeoSocialDemoData() {
+        if (!isOwner()) { toast("Only the NeoFind owner can create demo data."); return; }
+        const db = firebaseDB();
+        if (!db) { toast("Firebase database is unavailable."); return; }
+        const marker = db.collection(NS.moderation).doc("demo_seed_v1");
+        const markerSnap = await marker.get();
+        if (markerSnap.exists) { toast("Demo data has already been created."); return; }
+        if (!confirm("Create 150 demo posts and 150 demo reels? Inappropriate examples will go only to the admin moderation queue.")) return;
+
+        try {
+            const batch = db.batch();
+            const now = Date.now();
+            for (let i = 0; i < 150; i++) {
+                const author = demoAuthor(i);
+                const pending = i < 15;
+                const post = {
+                    ...author, text: pending ? DEMO_PENDING_TEXTS[i][1] : "[DEMO] " + DEMO_POST_TEXTS[i % DEMO_POST_TEXTS.length] + (i >= DEMO_POST_TEXTS.length ? " (wariant " + (i + 1) + ")" : ""),
+                    likes: (i * 17 + 23) % 481, comments: (i * 7 + 3) % 46,
+                    createdAt: new Date(now - i * 3600000),
+                    demoContent: true,
+                    moderationStatus: pending ? "pending" : "approved",
+                    moderationCategory: pending ? DEMO_PENDING_TEXTS[i][0] : null
+                };
+                batch.set(db.collection(NS.posts).doc("demo_post_" + String(i + 1).padStart(3,"0")), post);
+            }
+            for (let i = 0; i < 150; i++) {
+                const author = demoAuthor(i + 7);
+                const pending = i < 15;
+                const reel = {
+                    ...author, caption: pending ? DEMO_PENDING_TEXTS[i][1] : "[DEMO ROLKA] " + DEMO_REEL_CAPTIONS[i % DEMO_REEL_CAPTIONS.length] + (i >= DEMO_REEL_CAPTIONS.length ? " (wariant " + (i + 1) + ")" : ""),
+                    likes: (i * 29 + 41) % 920, comments: (i * 11 + 5) % 73,
+                    createdAt: new Date(now - i * 2700000),
+                    demoContent: true,
+                    moderationStatus: pending ? "pending" : "approved",
+                    moderationCategory: pending ? DEMO_PENDING_TEXTS[i][0] : null,
+                    videoUrl: ""
+                };
+                batch.set(db.collection(NS.reels).doc("demo_reel_" + String(i + 1).padStart(3,"0")), reel);
+            }
+            batch.set(marker, { key: DEMO_SEED_MARKER, createdAt: serverTimestamp(), posts: 150, reels: 150, pendingPosts: 15, pendingReels: 15 });
+            await batch.commit();
+            toast("Created 300 demo items. 30 are waiting in moderation.");
+            await render("admin");
+        } catch (error) {
+            console.error("NeoSocial demo seed failed:", error);
+            toast("Could not create demo data. Check Firestore permissions.");
+        }
+    }
+
+    async function moderateDemoItem(type, id, action) {
+        if (!isAdmin()) { toast("Administrator access required."); return; }
+        const collection = type === "reel" ? NS.reels : NS.posts;
+        const db = firebaseDB();
+        if (!db || !id) return;
+        try {
+            if (action === "approve") {
+                await db.collection(collection).doc(id).set({ moderationStatus: "approved", moderatedAt: serverTimestamp(), moderatedBy: currentUser()?.uid || "" }, { merge: true });
+                toast("Content approved and published.");
+            } else {
+                if (!confirm("Delete this demo item permanently?")) return;
+                await db.collection(collection).doc(id).delete();
+                toast("Content deleted.");
+            }
+            await render("admin");
+        } catch (error) {
+            console.error("NeoSocial moderation action failed:", error);
+            toast("Moderation action failed. Check Firestore permissions.");
+        }
+    }
+
+    function renderModerationItem(item, type) {
+        const label = type === "reel" ? "REEL" : "POST";
+        return `
+            <div class="ns-card" style="margin:9px 0">
+                <div class="ns-row" style="justify-content:space-between">
+                    <b>${label} · @${esc(item.handle || "demo")}</b>
+                    <span class="ns-muted">${esc(item.moderationCategory || "review")}</span>
+                </div>
+                <p style="white-space:pre-wrap">${esc(item.text || item.caption || "")}</p>
+                <div class="ns-actions">
+                    <button class="ns-button primary" data-demo-approve="${esc(type)}|${esc(item.id)}">Approve & publish</button>
+                    <button class="ns-button danger" data-demo-delete="${esc(type)}|${esc(item.id)}">Delete</button>
+                </div>
+            </div>`;
+    }
+
     /* =========================================================
        ADMIN
        ========================================================= */
@@ -5550,9 +5715,10 @@
             );
 
         const reels =
-            await getDocs(
-                NS.reels
-            );
+            await getDocs(NS.reels);
+
+        const pendingPosts = posts.filter(item => item.moderationStatus === "pending");
+        const pendingReels = reels.filter(item => item.moderationStatus === "pending");
 
         main.innerHTML = `
             <div
@@ -5669,6 +5835,21 @@
 
                 </div>
 
+                ${isOwner() ? `
+                <div class="ns-card">
+                    <h3>Demo content generator</h3>
+                    <p class="ns-muted">Creates 150 sample posts and 150 sample reels with fictional accounts and simulated engagement. Inappropriate examples are kept private in the moderation queue.</p>
+                    <button class="ns-button primary" id="ns-seed-demo">Generate 300 demo items</button>
+                </div>` : ""}
+
+                <div class="ns-card">
+                    <h3>Moderation queue · ${pendingPosts.length + pendingReels.length}</h3>
+                    <p class="ns-muted">Pending content is hidden from the public feed and reels. Approving publishes it; deleting removes it.</p>
+                    ${pendingPosts.map(item => renderModerationItem(item, "post")).join("")}
+                    ${pendingReels.map(item => renderModerationItem(item, "reel")).join("")}
+                    ${pendingPosts.length + pendingReels.length ? "" : '<p class="ns-muted">The moderation queue is empty.</p>'}
+                </div>
+
                 <div
                     class="ns-card">
 
@@ -5708,6 +5889,16 @@
                 "click",
                 verifyByEmail
             );
+
+        document.getElementById("ns-seed-demo")?.addEventListener("click", seedNeoSocialDemoData);
+        main.querySelectorAll("[data-demo-approve]").forEach(button => button.addEventListener("click", () => {
+            const [type, id] = button.dataset.demoApprove.split("|");
+            moderateDemoItem(type, id, "approve");
+        }));
+        main.querySelectorAll("[data-demo-delete]").forEach(button => button.addEventListener("click", () => {
+            const [type, id] = button.dataset.demoDelete.split("|");
+            moderateDemoItem(type, id, "delete");
+        }));
 
         main
             .querySelectorAll(
