@@ -993,7 +993,7 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
   });
 
   wc.setWindowOpenHandler(({ url }) => {
-    openTab(url, true);
+    if (isHttpUrl(url)) openTab(url, true);
     return { action: "deny" };
   });
   wc.on("will-navigate", (event, targetUrl) => {
@@ -1154,14 +1154,25 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, "ui.html"));
+  mainWindow.webContents.on("will-navigate", (event) => event.preventDefault());
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isHttpUrl(url)) openTab(url, true);
+    return { action: "deny" };
+  });
   session.defaultSession.on("will-download", (_event, item) => {
     const sourceUrl = item.getURL();
     const originalName = item.getFilename() || "download";
     const downloadsDir = app.getPath("downloads");
     let targetPath = item.getSavePath();
     const executable = /\.(exe|msi|msix|appx|bat|cmd|com|scr|ps1|vbs|vbe|js|jse|wsf|hta|lnk|reg|jar)$/i.test(originalName);
-    if (!targetPath && executable) {
-      item.setSaveDialogOptions({ title: "Save program file?", defaultPath: path.join(downloadsDir, originalName), message: "This file can run programs on your computer. Save it only if you trust " + (() => { try { return new URL(sourceUrl).hostname; } catch { return "this site"; } })() + "." });
+    const safeType = /\.(png|jpe?g|gif|webp|avif|bmp|ico|pdf|txt|csv|md|json|zip|7z|rar|mp3|wav|ogg|flac|m4a|mp4|webm|mkv|mov|docx|xlsx|pptx|odt|ods|odp|nbt|schem|schematic|litematic|mcworld|mcpack|mcaddon|mrpack)$/i.test(originalName);
+    if (!targetPath && !safeType) {
+      const site = (() => { try { return new URL(sourceUrl).hostname; } catch { return "this site"; } })();
+      item.setSaveDialogOptions({
+        title: executable ? "Save program file?" : "Save this file?",
+        defaultPath: path.join(downloadsDir, originalName),
+        message: (executable ? "This file can run programs on your computer." : "NeoFind does not know this file type.") + " Save it only if you trust " + site + "."
+      });
       targetPath = path.join(downloadsDir, originalName);
     } else if (!targetPath) {
       const parsed = path.parse(originalName);
@@ -1262,6 +1273,22 @@ function getActivePermissionOrigin() {
   try { url = tab.view.webContents.getURL(); } catch {}
   try { return { tab, origin: new URL(url).origin, url }; } catch { return { tab, origin: "", url }; }
 }
+const UI_PAGE_URL = pathToFileURL(path.join(__dirname, "ui.html")).href;
+function isUiSender(event) {
+  return Boolean(mainWindow && !mainWindow.isDestroyed()
+    && event.sender === mainWindow.webContents
+    && event.senderFrame === mainWindow.webContents.mainFrame
+    && event.senderFrame.url.split(/[?#]/)[0] === UI_PAGE_URL);
+}
+for (const method of ["handle", "on"]) {
+  const register = ipcMain[method].bind(ipcMain);
+  ipcMain[method] = (channel, listener) => register(channel, (event, ...args) => {
+    if (isUiSender(event)) return listener(event, ...args);
+    console.warn("Blocked IPC call from outside the browser window:", channel);
+    if (method === "handle") throw new Error("Blocked IPC call: " + channel);
+  });
+}
+
 ipcMain.handle("browser:get-site-permissions", () => {
   const { origin, url } = getActivePermissionOrigin();
   if (!origin || origin === "null") return { ok: false, message: "Open a website first." };
