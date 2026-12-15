@@ -4328,7 +4328,7 @@ if(badWord && badWord !== lastBadWord){
     const filtered = list.filter(item =>
         (item.title || "").toLowerCase().includes(value) ||
         (item.desc || "").toLowerCase().includes(value)
-    );
+    ).filter(isSafeResult);
     if(!filtered.length){
     results.innerHTML = `
         <div class="result" style="text-align:center; padding:30px;">
@@ -4364,7 +4364,7 @@ document.getElementById("search").addEventListener("input", function(){
     }
     const matches = list.filter(item =>
         (item.title || "").toLowerCase().includes(value)
-    ).slice(0,5);
+    ).filter(isSafeResult).slice(0,5);
     suggestionsBox.innerHTML = matches.map(item =>
         `<div onclick="useSuggestion('${escapeHtml(item.title).replace(/'/g, "\\'")}')">${escapeHtml(item.title)}</div>`
     ).join("");
@@ -8910,7 +8910,7 @@ auth.onAuthStateChanged(async (user) => {
     if (user) {
         // --- 1. SPRAWDZANIE CZY UŻYTKOWNIK JEST ZBANOWANY ---
         if (BLOCKED_EMAILS.includes(user.email)) {
-            triggerPermanentBanScreen(user.email);
+            triggerCustomLockScreen(user.email, "This account has been permanently blocked.");
             return; // Przerywa dalsze działanie skryptu, dziecko/użytkownik nic nie zrobi
         }
 
