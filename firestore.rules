@@ -394,60 +394,86 @@ service cloud.firestore {
     }
 
     /* =========================================================
-       CUSTOM SHOP ORDERS
+       CUSTOM SHOP ORDERS · ORBS CHECKOUT
        ========================================================= */
 
     match /customShopOrders/{orderId} {
+      function shopPath() {
+        return /databases/$(database)/documents/customShops/$(request.resource.data.shopId);
+      }
 
-      function shopExists() {
+      function validShopProduct() {
+        let shop = get(shopPath()).data;
+        let products = shop.get('products', []);
+        let index = request.resource.data.productIndex;
         return request.resource.data.shopId is string
-          && exists(
-            /databases/$(database)/documents/customShops/$(request.resource.data.shopId)
-          );
+          && exists(shopPath())
+          && shop.ownerUid == request.resource.data.sellerUid
+          && request.resource.data.sellerUid != request.auth.uid
+          && products is list
+          && index is int
+          && index >= 0
+          && index < products.size()
+          && products[index].id == request.resource.data.productId
+          && products[index].name == request.resource.data.productName
+          && products[index].type == request.resource.data.productType
+          && products[index].price is int
+          && products[index].price >= 1
+          && products[index].quantity is int
+          && products[index].quantity >= request.resource.data.quantity
+          && request.resource.data.unitPrice == products[index].price;
       }
 
-      function shopOwner() {
-        return isLoggedIn()
-          && resource.data.shopId is string
-          && get(
-            /databases/$(database)/documents/customShops/$(resource.data.shopId)
-          ).data.ownerUid == request.auth.uid;
+      function buyerPaid() {
+        let buyerPath = /databases/$(database)/documents/users/$(request.auth.uid);
+        let before = get(buyerPath).data;
+        let after = getAfter(buyerPath).data;
+        return before.get('orbs', 0) - after.get('orbs', 0) == request.resource.data.totalPrice
+          && after.lastCustomShopPurchaseId == orderId;
       }
 
-      // Kupujący, właściciel sklepu i administrator mogą odczytać zamówienie.
+      function sellerCredited() {
+        let sellerPath = /databases/$(database)/documents/users/$(request.resource.data.sellerUid);
+        let before = get(sellerPath).data;
+        let after = getAfter(sellerPath).data;
+        return after.get('orbs', 0) - before.get('orbs', 0) == request.resource.data.totalPrice
+          && after.lastCustomShopSaleId == orderId;
+      }
+
       allow read: if isLoggedIn()
         && (
           resource.data.buyerUid == request.auth.uid
-          || shopOwner()
+          || resource.data.sellerUid == request.auth.uid
           || isAdmin()
         );
 
-      // Klient może utworzyć wyłącznie oczekujące zamówienie dla innego sklepu.
-      // Backend musi ponownie zweryfikować produkt, cenę, saldo i dostępność.
+      // Zakup, obciążenie kupującego, wypłata sprzedawcy i zapis paragonu
+      // muszą być wykonane w jednej transakcji/batchu Firestore.
       allow create: if isLoggedIn()
         && request.resource.data.keys().hasOnly([
-          'shopId',
-          'productId',
-          'buyerUid',
-          'quantity',
-          'status',
-          'createdAt'
+          'shopId', 'productIndex', 'productId', 'productName',
+          'productType', 'buyerUid', 'sellerUid', 'quantity',
+          'unitPrice', 'totalPrice', 'status', 'createdAt'
         ])
         && request.resource.data.buyerUid == request.auth.uid
+        && request.resource.data.sellerUid is string
         && request.resource.data.productId is string
-        && request.resource.data.productId.size() > 0
-        && request.resource.data.shopId is string
+        && request.resource.data.productName is string
+        && request.resource.data.productType in ['normal', 'rare', 'epic', 'neofind', 'slot']
         && request.resource.data.quantity is int
         && request.resource.data.quantity >= 1
         && request.resource.data.quantity <= 10
-        && request.resource.data.status == 'pending'
+        && request.resource.data.unitPrice is int
+        && request.resource.data.unitPrice >= 1
+        && request.resource.data.totalPrice == request.resource.data.unitPrice * request.resource.data.quantity
+        && request.resource.data.totalPrice <= 10000000
+        && request.resource.data.status == 'paid'
         && request.resource.data.createdAt == request.time
-        && shopExists()
-        && get(
-          /databases/$(database)/documents/customShops/$(request.resource.data.shopId)
-        ).data.ownerUid != request.auth.uid;
+        && validShopProduct()
+        && buyerPaid()
+        && sellerCredited();
 
-      // Status i rozliczenia zmienia wyłącznie zaufany backend (Admin SDK).
+      // Zamówienie jest niezmiennym potwierdzeniem zakupu.
       allow update, delete: if false;
     }
 
@@ -463,7 +489,7 @@ service cloud.firestore {
           'missionDay', 'missionClaims', 'lastAdminOrbGrant',
           'chestInventory', 'lastChestReward', 'lastAdminChestGrant',
           'lastRedeemCode', 'lastRedeemAt', 'shopTicketUses',
-          'shopDiscountPercent', 'shopDiscountUses', 'lastShopPurchaseId',
+          'shopDiscountPercent', 'shopDiscountUses', 'lastShopPurchaseId', 'lastCustomShopPurchaseId', 'lastCustomShopSaleId',
           'slotMachineDay', 'slotMachineUses', 'lastSlotMachineReward', 'lastOrbTransferIn',
           'lastOrbTransferOut', 'advancements', 'advancementStats',
           'badges', 'advancementNotices', 'serverEvents',
@@ -556,6 +582,34 @@ service cloud.firestore {
 
       function newOrbs() {
         return request.resource.data.get('orbs', 0);
+      }
+
+      function isCustomShopBuyerPayment() {
+        let orderId = request.resource.data.get('lastCustomShopPurchaseId', '');
+        let orderPath = /databases/$(database)/documents/customShopOrders/$(orderId);
+        let order = getAfter(orderPath).data;
+        return isOwner(userId)
+          && orderId is string && orderId.size() > 0
+          && changedKeys().hasOnly(['orbs', 'lastCustomShopPurchaseId'])
+          && oldOrbs() - newOrbs() == order.totalPrice
+          && order.buyerUid == request.auth.uid
+          && order.status == 'paid'
+          && order.createdAt == request.time
+          && order.sellerUid != request.auth.uid;
+      }
+
+      function isCustomShopSellerCredit() {
+        let orderId = request.resource.data.get('lastCustomShopSaleId', '');
+        let orderPath = /databases/$(database)/documents/customShopOrders/$(orderId);
+        let order = getAfter(orderPath).data;
+        return isLoggedIn()
+          && userId == request.auth.uid
+          && changedKeys().hasOnly(['orbs', 'lastCustomShopSaleId'])
+          && newOrbs() - oldOrbs() == order.totalPrice
+          && order.sellerUid == request.auth.uid
+          && order.status == 'paid'
+          && order.createdAt == request.time
+          && order.buyerUid != request.auth.uid;
       }
 
       function orbsValid() {
@@ -1051,6 +1105,8 @@ service cloud.firestore {
             || isShopChestPurchase()
             || isShopGiftSend()
             || isShopGiftClaim()
+            || isCustomShopBuyerPayment()
+            || isCustomShopSellerCredit()
           )
         );
 
