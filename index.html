@@ -5767,7 +5767,7 @@ auth.onAuthStateChanged(async user => {
     }
 
     try {
-        const doc = await db.collection("bannedUsers").doc(user.email).get();
+        const doc = await db.collection("bannedUsers").doc((user.email || "").toLowerCase()).get();
 
         if (doc.exists) {
             alert("🚫 Your account are banned!");
@@ -5854,7 +5854,7 @@ document.getElementById("accountName").innerText = user.displayName || user.emai
    BAN SYSTEM (FIRESTORE)
 ========================= */
 window.banUser = function () {
-    const email = document.getElementById("banEmail").value.trim();
+    const email = document.getElementById("banEmail").value.trim().toLowerCase();
     if (!email) return alert("Enter email!");
 
     if (isOwner(email)) {
@@ -5872,7 +5872,7 @@ window.banUser = function () {
 };
 
 window.unbanUser = function () {
-    const email = document.getElementById("banEmail").value.trim();
+    const email = document.getElementById("banEmail").value.trim().toLowerCase();
     if (!email) return alert("Enter email!");
 
     db.collection("bannedUsers").doc(email).delete()
