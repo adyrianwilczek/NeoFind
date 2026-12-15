@@ -1020,7 +1020,7 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
     if (typeof message !== "string" || !message.startsWith("__NEOFIND_PASSWORD_CANDIDATE__")) return;
     try {
       const candidate = JSON.parse(message.slice("__NEOFIND_PASSWORD_CANDIDATE__".length));
-      if (!candidate || candidate.origin !== new URL(wc.getURL()).origin) return;
+      if (!candidate || event.frame !== wc.mainFrame || candidate.origin !== new URL(wc.mainFrame.url).origin) return;
       handleCredentialCandidate(candidate);
     } catch {}
   });
