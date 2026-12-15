@@ -1,4 +1,4 @@
-name: Deploy NeoFind Firestore Rules and Cloud Functions
+name: Deploy NeoFind Firestore Rules
 
 on:
   workflow_dispatch:
@@ -7,7 +7,6 @@ on:
       - main
     paths:
       - "firestore.rules"
-      - "functions/**"
       - "firebase.json"
       - ".github/workflows/deploy-firestore-rules.yml"
 
@@ -15,24 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  deploy-functions:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_NEOFIND_F8213 }}
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Install Firebase CLI
-        run: npm install --global firebase-tools
-      - name: Deploy Cloud Functions (XP, Shop and Advent Calendar)
-        run: firebase deploy --only functions --project neofind-f8213 --non-interactive
-
   deploy-firestore-rules:
     runs-on: ubuntu-latest
     steps:
