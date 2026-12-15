@@ -1,0 +1,172 @@
+/* Motyw „Blocks”: nocne niebo, trawa, ziemia, mosiądz i miedź, pikselowe nagłówki.
+   Włącza się w Settings → Theme. Usunięcie motywu: ten plik, jego <link> i wpisy "bloki" w index.html. */
+@import url("https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@400;700;800&display=swap");
+
+html body.neo-theme-bloki {
+  --nf-bg: radial-gradient(rgba(255, 255, 255, .35) 1px, transparent 1.6px) 0 0 / 56px 56px,
+    radial-gradient(rgba(255, 255, 255, .2) 1px, transparent 1.6px) 28px 20px / 88px 88px,
+    linear-gradient(#0f1f35, #13263f 45%, #1d3a5c);
+  --nf-panel: #222833;
+  --nf-panel-solid: #1b212b;
+  --nf-border: #3a4250;
+  --nf-accent: #d29b2e;
+  --nf-accent2: #c0643a;
+  --nf-text: #f1ede4;
+  --nf-muted: #b4ad9f;
+  --nf-input: #171b22;
+  --nf-btntext: #2b1d05;
+  --nf-shadow: rgba(0, 0, 0, .35);
+  --bl-grass: #5fa83a;
+  --bl-dirt: #8a5a35;
+  --bl-dirt-dark: #5b3a20;
+  --bl-brass-dark: #8a6114;
+  --bl-cream: #fff8ec;
+  font-family: Nunito, system-ui, sans-serif !important;
+  background-size: 56px 56px, 88px 88px, cover !important;
+}
+
+/* nagłówki i logo pikselowe */
+html body.neo-theme-bloki h1,
+html body.neo-theme-bloki h2,
+html body.neo-theme-bloki h3,
+html body.neo-theme-bloki h4,
+html body.neo-theme-bloki #didYouKnowTitle {
+  font-family: "Pixelify Sans", Nunito, sans-serif !important;
+  letter-spacing: .3px !important;
+}
+html body.neo-theme-bloki #logo img { display: none; }
+html body.neo-theme-bloki #logo::before {
+  content: "NeoFind";
+  display: block;
+  font: 700 clamp(52px, 9vw, 84px)/1 "Pixelify Sans", sans-serif;
+  color: var(--nf-text);
+  text-shadow: 5px 5px 0 var(--bl-grass), 10px 10px 0 var(--bl-dirt-dark);
+  margin: 10px 0 18px;
+}
+
+/* górny pasek z kamienia, dolny jako trawa i ziemia */
+html body.neo-theme-bloki #topBar {
+  background: #2a2f38 !important;
+  border-bottom: 4px solid #1b1f26 !important;
+  box-shadow: none !important;
+}
+html body.neo-theme-bloki #bottomNav {
+  background: var(--bl-dirt) !important;
+  border-top: 8px solid var(--bl-grass) !important;
+  box-shadow: 0 -4px 0 #3f7a26 !important;
+}
+html body.neo-theme-bloki #bottomNav button {
+  background: transparent !important;
+  color: #fff3df !important;
+  border-radius: 4px !important;
+}
+html body.neo-theme-bloki #bottomNav button:hover,
+html body.neo-theme-bloki #bottomNav button:focus-visible { background: rgba(0, 0, 0, .22) !important; }
+
+/* bloki: kwadratowe rogi i twardy cień zamiast poświaty */
+html body.neo-theme-bloki .result,
+html body.neo-theme-bloki .settings-col,
+html body.neo-theme-bloki #suggestions,
+html body.neo-theme-bloki #settingsBox,
+html body.neo-theme-bloki #friendsBox,
+html body.neo-theme-bloki #profileBox,
+html body.neo-theme-bloki #reportBox,
+html body.neo-theme-bloki #adminBox,
+html body.neo-theme-bloki #privacyBox,
+html body.neo-theme-bloki #newsBox,
+html body.neo-theme-bloki #consoleBox,
+html body.neo-theme-bloki #announcementsBox,
+html body.neo-theme-bloki #orbsBox,
+html body.neo-theme-bloki #neoAiChatWindow,
+html body.neo-theme-bloki .neo-social-modal {
+  border-radius: 4px !important;
+  border: 3px solid var(--nf-border) !important;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, .35) !important;
+  backdrop-filter: none !important;
+}
+html body.neo-theme-bloki #results > .result:hover {
+  border-color: var(--nf-accent) !important;
+  transform: translateY(-2px);
+}
+
+/* jedna kolumna na środku: logo, wyszukiwarka, skróty i wyniki mają tę samą szerokość */
+html body.neo-theme-bloki .searchBox,
+html body.neo-theme-bloki #suggestions,
+html body.neo-theme-bloki #results {
+  width: min(880px, calc(100% - 32px)) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+html body.neo-theme-bloki .searchBox { text-align: center; }
+html body.neo-theme-bloki .searchBox > div[style*="text-align"] {
+  display: inline-block;
+  margin: 16px 5px 8px !important;
+}
+html body.neo-theme-bloki #suggestions:empty { display: none; }
+html body.neo-theme-bloki #results { margin-top: 14px !important; }
+
+/* sekcje ustawień i karta poziomu jako bloki */
+html body.neo-theme-bloki #settingsBox section,
+html body.neo-theme-bloki #neoLevelCard {
+  border-radius: 4px !important;
+  border: 3px solid var(--nf-border) !important;
+  background: var(--nf-panel) !important;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, .35) !important;
+}
+html body.neo-theme-bloki #neoLevelProgress { background: var(--bl-grass) !important; border-radius: 0 !important; }
+
+/* wyszukiwarka jak tabliczka */
+html body.neo-theme-bloki #search {
+  background: var(--bl-cream) !important;
+  color: #1f1b16 !important;
+  border: 4px solid var(--bl-dirt-dark) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 6px 0 var(--bl-dirt-dark) !important;
+  font: 700 18px Nunito, sans-serif !important;
+}
+html body.neo-theme-bloki #search::placeholder { color: #6b6255 !important; }
+html body.neo-theme-bloki #search:focus { outline: 3px solid var(--nf-accent) !important; outline-offset: 3px; }
+
+/* przyciski jak bloki mosiądzu, wciskane */
+html body.neo-theme-bloki button {
+  border-radius: 4px !important;
+}
+html body.neo-theme-bloki #settingsBox button,
+html body.neo-theme-bloki #friendsBox button,
+html body.neo-theme-bloki #profileBox button,
+html body.neo-theme-bloki #reportBox button,
+html body.neo-theme-bloki #adminBox button,
+html body.neo-theme-bloki #privacyBox button,
+html body.neo-theme-bloki #newsBox button,
+html body.neo-theme-bloki #consoleBox button,
+html body.neo-theme-bloki #announcementsBox button,
+html body.neo-theme-bloki #topBar button,
+html body.neo-theme-bloki #homeWrapper button,
+html body.neo-theme-bloki #neoAiFloatBtn {
+  background: var(--nf-accent) !important;
+  color: var(--nf-btntext) !important;
+  border: 0 !important;
+  box-shadow: 0 4px 0 var(--bl-brass-dark) !important;
+  font-weight: 800 !important;
+}
+html body.neo-theme-bloki #topBar .lang-btn {
+  background: #3a404b !important;
+  color: var(--nf-text) !important;
+  box-shadow: 0 3px 0 #1b1f26 !important;
+}
+html body.neo-theme-bloki #topBar .lang-btn.active { background: var(--bl-grass) !important; color: #fff !important; }
+html body.neo-theme-bloki button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--bl-brass-dark) !important; }
+
+/* ciekawostka jak tabliczka na słupku */
+html body.neo-theme-bloki #didYouKnowTitle { color: var(--nf-accent) !important; font-size: 15px !important; }
+html body.neo-theme-bloki #didYouKnow { color: var(--nf-muted) !important; font-style: normal !important; }
+html body.neo-theme-bloki #greeting { color: var(--nf-text) !important; opacity: 1 !important; }
+
+html body.neo-theme-bloki input,
+html body.neo-theme-bloki select,
+html body.neo-theme-bloki textarea { border-radius: 4px !important; border-width: 2px !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  html body.neo-theme-bloki #results > .result:hover,
+  html body.neo-theme-bloki button:active { transform: none; }
+}

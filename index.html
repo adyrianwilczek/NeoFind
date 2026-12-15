@@ -2160,6 +2160,7 @@ body.neo-theme-premium-gradient::before {
   #neoMarketingLanding footer { text-align:center; color:#71839a; font-size:13px; padding:32px 20px 26px; }
   @media(max-width:700px){ #neoMarketingLanding .nf-about{grid-template-columns:1fr;} #neoMarketingLanding .nf-hero{padding-top:70px;} }
 </style>
+<link rel="stylesheet" href="theme-bloki.css">
 </head>
 <body>
     <div id="neofind-loading">
@@ -2519,6 +2520,7 @@ NOTE! Do not share the key with anyone.
                     <option value="ocean">Ocean</option>
                     <option value="space">Space</option>
                     <option value="matrix">Matrix</option>
+                    <option value="bloki">Blocks</option>
                     <option value="premium-gradient" data-premium-theme="true">Animated Gradient ◆</option>
                 </select>
                 <button type="button" id="openOwnThemeStudioBtn" onclick="openOwnThemeStudio()" style="margin-top:10px;width:100%;">Own Theme</button>
@@ -4848,7 +4850,7 @@ function startMatrix(){
 const NEOFIND_AVAILABLE_THEMES = [
     "classic", "aurora", "midnight", "nord", "lavender", "rose",
     "sunset", "ember", "forest", "sakura", "paper", "cyber",
-    "ocean", "space", "matrix", "premium-gradient"
+    "ocean", "space", "matrix", "bloki", "premium-gradient"
 ];
 
 function applyTheme(theme){
@@ -4877,7 +4879,7 @@ function applyTheme(theme){
         "neo-theme-lavender", "neo-theme-rose", "neo-theme-sunset",
         "neo-theme-ember", "neo-theme-forest", "neo-theme-sakura",
         "neo-theme-paper", "neo-theme-cyber", "neo-theme-ocean",
-        "neo-theme-space", "neo-theme-matrix", "neo-theme-own", "neo-theme-premium-gradient"
+        "neo-theme-space", "neo-theme-matrix", "neo-theme-bloki", "neo-theme-own", "neo-theme-premium-gradient"
     ];
 
     document.body.classList.remove(...allThemeClasses);
@@ -15661,7 +15663,7 @@ body.nf-custom-layout.nf-reduce-motion #neoAiFloatBtn {animation:none!important;
       "space","matrix","ocean","neo-theme-aurora","neo-theme-midnight","neo-theme-nord",
       "neo-theme-lavender","neo-theme-rose","neo-theme-sunset","neo-theme-ember",
       "neo-theme-forest","neo-theme-sakura","neo-theme-paper","neo-theme-cyber",
-      "neo-theme-ocean","neo-theme-space","neo-theme-matrix","neo-theme-own"
+      "neo-theme-ocean","neo-theme-space","neo-theme-matrix","neo-theme-bloki","neo-theme-own"
     ];
     body.classList.remove(...classes);
     if (typeof stopEffects === "function") stopEffects();
