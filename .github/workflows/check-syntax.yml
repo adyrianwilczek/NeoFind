@@ -1,0 +1,62 @@
+name: Check JavaScript syntax
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check inline scripts in HTML and JS files
+        run: |
+          node <<'EOF'
+          const fs = require("fs");
+          const os = require("os");
+          const path = require("path");
+          const { execFileSync } = require("child_process");
+
+          const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "syntax-"));
+          let failed = 0;
+
+          function check(file, label) {
+            try {
+              execFileSync("node", ["--check", file], { stdio: "pipe" });
+            } catch (error) {
+              failed++;
+              console.log(`::error title=Syntax error::${label}`);
+              console.log(String(error.stderr));
+            }
+          }
+
+          const htmlFiles = ["index.html", "app/index.html", "credits.html"].filter(f => fs.existsSync(f));
+          for (const file of htmlFiles) {
+            const html = fs.readFileSync(file, "utf8");
+            const re = /<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g;
+            let match, index = 0;
+            while ((match = re.exec(html))) {
+              if (/type=["'](application\/(ld\+)?json|text\/template)["']/.test(match[1])) continue;
+              const line = html.slice(0, match.index).split("\n").length;
+              const ext = /type=["']module["']/.test(match[1]) ? ".mjs" : ".js";
+              const out = path.join(tmp, `${file.replace(/\//g, "_")}_${index++}${ext}`);
+              fs.writeFileSync(out, "\n".repeat(line - 1) + match[2]);
+              check(out, `${file}: <script> starting at line ${line}`);
+            }
+          }
+
+          const jsFiles = execFileSync("git", ["ls-files", "*.js"]).toString().split("\n").filter(Boolean);
+          for (const file of jsFiles) check(file, file);
+
+          if (failed) {
+            console.log(`${failed} file(s) or script block(s) have syntax errors.`);
+            process.exit(1);
+          }
+          console.log("All scripts parse.");
+          EOF
