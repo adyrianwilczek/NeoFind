@@ -704,7 +704,6 @@ function loadAddressInTab(tab, address) {
   return loadAddressInTabAfterBlockCheck(tab, targetUrl);
 }
 function loadAddressInTabAfterBlockCheck(tab, targetUrl) {
-  const targetUrl = normalizeAddress(address);
   if (targetUrl.startsWith("https://ulululu.neofind.local/")) {
     let query = "";
     try { query = new URL(targetUrl).searchParams.get("q") || ""; } catch {}
