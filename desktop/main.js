@@ -11,6 +11,15 @@ if (!gotSingleInstanceLock) app.quit();
 
 
 /* NEOFIND_AD_BLOCKER_0127: always-on request filtering; intentionally no user toggle. */
+const permanentBlockedHostRules = ["pornhub.com", "youporn.com", "redtube.com", "test.com"];
+function isPermanentlyBlockedSite(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    if (!/^https?:$/.test(url.protocol)) return false;
+    const host = url.hostname.toLowerCase().replace(/\\.$/, "");
+    return permanentBlockedHostRules.some(domain => host === domain || host.endsWith("." + domain));
+  } catch { return false; }
+}
 const adBlockHostRules = [
   /(^|\.)doubleclick\.net$/i, /(^|\.)googlesyndication\.com$/i,
   /(^|\.)googleadservices\.com$/i, /(^|\.)adservice\.google\.com$/i,
@@ -37,7 +46,7 @@ function isBlockedAdRequest(rawUrl) {
   try {
     const url = new URL(rawUrl);
     if (!/^https?:$/.test(url.protocol)) return false;
-    if (adBlockHostRules.some(rule => rule.test(url.hostname))) return true;
+    if (isPermanentlyBlockedSite(rawUrl) || adBlockHostRules.some(rule => rule.test(url.hostname))) return true;
     return adBlockPathRules.test(url.pathname);
   } catch { return false; }
 }
@@ -521,6 +530,17 @@ function getRiskReason(rawUrl) {
   } catch {}
   return "";
 }
+function makePermanentBlockedPage(target) {
+  const lang = ["en", "pl", "es"].includes(browserLanguage) ? browserLanguage : "en";
+  const words = {
+    en: { title: "This site is blocked", detail: "This website is permanently blocked by NeoFind Browser.", address: "Address:", eyebrow: "NEOFIND BROWSER · SITE BLOCKED" },
+    pl: { title: "Ta strona jest zablokowana", detail: "Ta witryna jest na stałe zablokowana w NeoFind Browser.", address: "Adres:", eyebrow: "NEOFIND BROWSER · STRONA ZABLOKOWANA" },
+    es: { title: "Este sitio está bloqueado", detail: "Este sitio web está bloqueado permanentemente en NeoFind Browser.", address: "Dirección:", eyebrow: "NEOFIND BROWSER · SITIO BLOQUEADO" }
+  }[lang];
+  const esc = value => String(value).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+  const html = "<!doctype html><html lang='" + lang + "'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + words.title + "</title><style>body{margin:0;background:#09111f;color:#eaf2ff;font:16px system-ui;display:grid;place-items:center;min-height:100vh}.card{max-width:660px;margin:24px;padding:32px;border:1px solid #314765;border-radius:22px;background:#111e30;box-shadow:0 20px 70px #0008}h1{font-size:28px}p{line-height:1.6;color:#b9c9dd;overflow-wrap:anywhere}.badge{display:inline-block;padding:7px 10px;border-radius:8px;background:#55252d;color:#ffd9dd;font-size:12px;font-weight:700;letter-spacing:.04em}</style></head><body><main class='card'><span class='badge'>" + words.eyebrow + "</span><h1>" + words.title + "</h1><p>" + words.detail + "</p><p><b>" + words.address + "</b> " + esc(target) + "</p></main></body></html>";
+  return "data:text/html;charset=utf-8," + encodeURIComponent(html);
+}
 function makeBlockedPage(target, reason) {
   const lang = ["en", "pl", "es"].includes(browserLanguage) ? browserLanguage : "en";
   const words = {
@@ -676,6 +696,14 @@ function installPictureInPictureControls(wc) {
 }
 
 function loadAddressInTab(tab, address) {
+  const targetUrl = normalizeAddress(address);
+  if (isPermanentlyBlockedSite(targetUrl)) {
+    tab.pendingRiskUrl = targetUrl; tab.errorUrl = null; tab.title = "Page blocked by NeoFind"; tab.url = targetUrl;
+    return tab.view.webContents.loadURL(makePermanentBlockedPage(targetUrl));
+  }
+  return loadAddressInTabAfterBlockCheck(tab, targetUrl);
+}
+function loadAddressInTabAfterBlockCheck(tab, targetUrl) {
   const targetUrl = normalizeAddress(address);
   if (targetUrl.startsWith("https://ulululu.neofind.local/")) {
     let query = "";
@@ -996,8 +1024,20 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
     if (isHttpUrl(url)) openTab(url, true);
     return { action: "deny" };
   });
+  wc.on("will-redirect", (event, targetUrl) => {
+    if (!isPermanentlyBlockedSite(targetUrl)) return;
+    event.preventDefault();
+    tab.pendingRiskUrl = targetUrl; tab.errorUrl = null; tab.title = "Page blocked by NeoFind"; tab.url = targetUrl;
+    wc.loadURL(makePermanentBlockedPage(targetUrl)).catch(() => {});
+  });
   wc.on("will-navigate", (event, targetUrl) => {
     if (!isHttpUrl(targetUrl)) return;
+    if (isPermanentlyBlockedSite(targetUrl)) {
+      event.preventDefault();
+      tab.pendingRiskUrl = targetUrl; tab.errorUrl = null; tab.title = "Page blocked by NeoFind"; tab.url = targetUrl;
+      wc.loadURL(makePermanentBlockedPage(targetUrl)).catch(() => {});
+      return;
+    }
     if (tab.pendingRiskUrl === targetUrl) { tab.pendingRiskUrl = null; return; }
     const reason = getRiskReason(targetUrl);
     if (!reason) return;
