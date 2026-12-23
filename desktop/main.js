@@ -16,7 +16,7 @@ function isPermanentlyBlockedSite(rawUrl) {
   try {
     const url = new URL(rawUrl);
     if (!/^https?:$/.test(url.protocol)) return false;
-    const host = url.hostname.toLowerCase().replace(/\\.$/, "");
+    const host = url.hostname.toLowerCase().replace(/\.$/, "");
     return permanentBlockedHostRules.some(domain => host === domain || host.endsWith("." + domain));
   } catch { return false; }
 }
@@ -446,11 +446,30 @@ function writePasswordVault(vault) {
   try { fsSync.mkdirSync(path.dirname(passwordVaultPath), { recursive: true }); fsSync.writeFileSync(passwordVaultPath, JSON.stringify(vault, null, 2), { mode: 0o600 }); return true; }
   catch (error) { console.error("Could not save password vault:", error); return false; }
 }
+let passwordPinFailureCount = 0;
+let passwordPinLockedUntil = 0;
 function verifyVaultPin(pin, vault = readPasswordVault()) {
+  if (Date.now() < passwordPinLockedUntil) return false;
   if (!vault || !vault.pinSalt || !vault.pinHash || typeof pin !== "string") return false;
   const actual = crypto.scryptSync(pin, vault.pinSalt, 32);
   const expected = Buffer.from(vault.pinHash, "hex");
-  return expected.length === actual.length && crypto.timingSafeEqual(actual, expected);
+  const valid = expected.length === actual.length && crypto.timingSafeEqual(actual, expected);
+  if (valid) {
+    passwordPinFailureCount = 0;
+    passwordPinLockedUntil = 0;
+    return true;
+  }
+  passwordPinFailureCount++;
+  if (passwordPinFailureCount >= 5) {
+    passwordPinLockedUntil = Date.now() + Math.min(15 * 60 * 1000, 60 * 1000 * (2 ** Math.floor((passwordPinFailureCount - 5) / 5)));
+  }
+  return false;
+}
+function getPasswordPinLockMessage() {
+  const remaining = Math.max(0, passwordPinLockedUntil - Date.now());
+  return remaining > 0
+    ? "Too many incorrect PIN attempts. Try again in " + Math.ceil(remaining / 1000) + " seconds."
+    : "Incorrect Password Manager PIN.";
 }
 function readVaultEntries(vault = readPasswordVault()) {
   if (!vault || !vault.encryptedEntries || !safeStorage.isEncryptionAvailable()) return [];
@@ -1020,6 +1039,36 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
   });
 
   wc.setWindowOpenHandler(({ url }) => {
+    // Firebase/Google sign-in relies on a real popup with its opener relationship.
+    // Only allow HTTPS auth popups opened by the official NeoFind website.
+    let openerHost = "";
+    let target;
+    try {
+      openerHost = new URL(wc.getURL()).hostname.toLowerCase();
+      target = new URL(url);
+    } catch {}
+    const trustedOpener = ["neofind.pl", "www.neofind.pl", "app.neofind.pl"].includes(openerHost);
+    const targetHost = target ? target.hostname.toLowerCase() : "";
+    const trustedAuthTarget = target && target.protocol === "https:" && (
+      targetHost === "accounts.google.com" ||
+      targetHost === "google.com" || targetHost.endsWith(".google.com") ||
+      targetHost === "neofind-f8213.firebaseapp.com" ||
+      targetHost.endsWith(".neofind-f8213.firebaseapp.com")
+    );
+    if (trustedOpener && trustedAuthTarget) {
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          autoHideMenuBar: true,
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true,
+            webSecurity: true
+          }
+        }
+      };
+    }
     if (isHttpUrl(url)) openTab(url, true);
     return { action: "deny" };
   });
@@ -1895,6 +1944,11 @@ ipcMain.handle("browser:open-risk-page", async (event, targetUrl) => {
   if (!isHttpUrl(targetUrl)) return { ok: false };
   const tab = Array.from(tabs.values()).find(item => item.view.webContents === event.sender);
   if (!tab) return { ok: false };
+  if (isPermanentlyBlockedSite(targetUrl)) {
+    tab.pendingRiskUrl = targetUrl; tab.errorUrl = null; tab.title = "Page blocked by NeoFind"; tab.url = targetUrl;
+    await tab.view.webContents.loadURL(makePermanentBlockedPage(targetUrl)).catch(() => {});
+    return { ok: true, blocked: true };
+  }
   tab.pendingRiskUrl = null; tab.errorUrl = null;
   await tab.view.webContents.loadURL(targetUrl).catch(() => {});
   return { ok: true };
@@ -1911,15 +1965,21 @@ ipcMain.handle("passwords:set-pin", (_event, pin) => {
   return { ok: false, message: "Could not create the encrypted password vault." };
 });
 ipcMain.handle("passwords:get", (_event, pin) => {
-  const vault = readPasswordVault(); if (!verifyVaultPin(pin, vault)) return { ok: false, message: "Incorrect Password Manager PIN." };
+  const vault = readPasswordVault();
+  if (Date.now() < passwordPinLockedUntil) return { ok: false, message: getPasswordPinLockMessage(), locked: true };
+  if (!verifyVaultPin(pin, vault)) return { ok: false, message: getPasswordPinLockMessage(), locked: Date.now() < passwordPinLockedUntil };
   return { ok: true, entries: readVaultEntries(vault) };
 });
 ipcMain.handle("passwords:delete", (_event, pin, id) => {
-  const vault = readPasswordVault(); if (!verifyVaultPin(pin, vault)) return { ok: false, message: "Incorrect Password Manager PIN." };
+  const vault = readPasswordVault();
+  if (Date.now() < passwordPinLockedUntil) return { ok: false, message: getPasswordPinLockMessage(), locked: true };
+  if (!verifyVaultPin(pin, vault)) return { ok: false, message: getPasswordPinLockMessage(), locked: Date.now() < passwordPinLockedUntil };
   const ok = writeVaultEntries(readVaultEntries(vault).filter(entry => entry.id !== id), vault); if (ok) sendPasswordVaultChanged(); return { ok };
 });
 ipcMain.handle("passwords:copy", (_event, pin, id) => {
-  const vault = readPasswordVault(); if (!verifyVaultPin(pin, vault)) return { ok: false, message: "Incorrect Password Manager PIN." };
+  const vault = readPasswordVault();
+  if (Date.now() < passwordPinLockedUntil) return { ok: false, message: getPasswordPinLockMessage(), locked: true };
+  if (!verifyVaultPin(pin, vault)) return { ok: false, message: getPasswordPinLockMessage(), locked: Date.now() < passwordPinLockedUntil };
   const entry = readVaultEntries(vault).find(row => row.id === id); if (!entry) return { ok: false, message: "Password not found." };
   clipboard.writeText(entry.password); return { ok: true };
 });
@@ -2133,8 +2193,8 @@ function sendUpdaterState(state) {
 
 autoUpdater.autoDownload = true;
 autoUpdater.autoInstallOnAppQuit = true;
-autoUpdater.allowPrerelease = true;
-autoUpdater.allowDowngrade = true;
+autoUpdater.allowPrerelease = false;
+autoUpdater.allowDowngrade = false;
 autoUpdater.on("checking-for-update", () => sendUpdaterState({ status: "checking", message: "Checking for updates..." }));
 autoUpdater.on("update-available", (info) => sendUpdaterState({ status: "available", version: info.version, message: "Update found. Downloading in the background..." }));
 autoUpdater.on("update-not-available", (info) => sendUpdaterState({ status: "current", version: info.version, message: "NeoFind Browser is up to date." }));
