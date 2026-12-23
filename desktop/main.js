@@ -2193,7 +2193,7 @@ function sendUpdaterState(state) {
 
 autoUpdater.autoDownload = true;
 autoUpdater.autoInstallOnAppQuit = true;
-autoUpdater.allowPrerelease = false;
+autoUpdater.allowPrerelease = true; // NeoFind publishes the 0.1.x channel as prereleases.
 autoUpdater.allowDowngrade = false;
 autoUpdater.on("checking-for-update", () => sendUpdaterState({ status: "checking", message: "Checking for updates..." }));
 autoUpdater.on("update-available", (info) => sendUpdaterState({ status: "available", version: info.version, message: "Update found. Downloading in the background..." }));
