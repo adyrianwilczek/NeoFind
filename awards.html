@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b1205">
+<title>NeoFind Awards 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--gold:#ffd978;--gold2:#b77a20;--cream:#fff2c9}
+*{box-sizing:border-box}
+html{min-height:100%;background:#130d05}
+body{margin:0;min-height:100vh;overflow-x:hidden;font-family:Oxanium,system-ui,sans-serif;color:#fff8e7;background:radial-gradient(ellipse at 50% 0%,rgba(255,208,105,.24),transparent 42%),radial-gradient(ellipse at 10% 70%,rgba(150,91,20,.17),transparent 38%),linear-gradient(145deg,#100b04 0%,#30200b 48%,#100b04 100%)}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.28;background-image:linear-gradient(115deg,transparent 0 48%,rgba(255,224,153,.08) 49%,transparent 50%),radial-gradient(circle,rgba(255,220,140,.42) 1px,transparent 1.5px);background-size:100% 100%,42px 42px;mask-image:linear-gradient(to bottom,#000,transparent 85%)}
+.glow{position:fixed;width:520px;height:520px;border-radius:50%;filter:blur(100px);background:rgba(221,157,48,.13);left:50%;top:20%;transform:translateX(-50%);pointer-events:none}
+header{position:relative;text-align:center;padding:38px 18px 0}
+.back{display:inline-flex;align-items:center;gap:8px;color:#f7d88e;text-decoration:none;font-size:13px;letter-spacing:1px;border:1px solid #d5a84c55;padding:9px 15px;border-radius:999px;background:#1a1208aa;transition:.2s}
+.back:hover{background:#5b3b13}
+.kicker{margin:42px 0 8px;color:#e9bd64;font-size:12px;letter-spacing:5px;font-weight:700}
+h1{margin:0;font-size:clamp(42px,8vw,82px);line-height:1;font-weight:800;letter-spacing:2px;background:linear-gradient(180deg,#fff8d9 0%,#f7d77f 42%,#b77a20 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 5px 25px #e6ad4540)}
+.subtitle{color:#d8c49a;font-size:clamp(13px,2vw,16px);letter-spacing:2px;margin:17px 0 0}
+.stage{position:relative;max-width:1000px;margin:60px auto 0;padding:0 20px 34px;display:grid;grid-template-columns:1fr 1.12fr 1fr;align-items:end;gap:16px}
+.winner{position:relative;text-align:center;opacity:0;transform:translateY(35px) scale(.96);animation:reveal .9s cubic-bezier(.2,.8,.2,1) forwards}
+.winner.third{animation-delay:1.2s}.winner.second{animation-delay:2.4s}.winner.first{animation-delay:3.6s}
+@keyframes reveal{to{opacity:1;transform:translateY(0) scale(1)}}
+.medal{width:clamp(70px,10vw,112px);aspect-ratio:1;border-radius:50%;margin:0 auto 17px;display:grid;place-items:center;font-size:clamp(25px,4vw,42px);font-weight:800;color:#3b2608;background:radial-gradient(circle at 35% 25%,#fff5c7,#e9bd59 48%,#98601b 100%);border:4px solid #ffe6a0;box-shadow:0 0 0 7px #dca73b18,0 12px 35px #0009,inset 0 2px 6px #fff9}
+.first .medal{width:clamp(90px,12vw,132px);border-color:#fff0b5;box-shadow:0 0 0 9px #f4c75a20,0 0 60px #efc45a55,inset 0 2px 6px #fff}
+.place{font-size:clamp(17px,2.4vw,25px);font-weight:800;letter-spacing:2px;color:#ffe5a0}
+.domain{font-size:clamp(20px,3vw,31px);font-weight:700;margin:7px 0 20px;color:#fff9e9}
+.pedestal{height:110px;border:1px solid #f5d17a88;border-bottom:0;border-radius:13px 13px 0 0;background:linear-gradient(145deg,#f5d47d,#b77b26 55%,#5e3a12);box-shadow:0 -8px 40px #dba84424,inset 0 1px 0 #fff8;position:relative;overflow:hidden}
+.pedestal:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 20%,#fff6 48%,transparent 65%);transform:translateX(-120%);animation:shine 2.8s ease-in-out 4.5s infinite}
+@keyframes shine{to{transform:translateX(120%)}}
+.first .pedestal{height:165px}.second .pedestal{height:125px}.third .pedestal{height:95px}
+.pedestal span{position:absolute;inset:auto 0 17px;font-size:34px;font-weight:800;color:#4b300c;text-shadow:0 1px 0 #ffe6a0}
+.first .domain{font-size:clamp(25px,3.5vw,38px)}
+.laurel{color:#e8c46f;letter-spacing:8px;font-size:20px;margin-top:8px}
+.footnote{position:relative;text-align:center;max-width:760px;margin:34px auto 0;padding:0 22px 60px;color:#b9a783;font-size:12px;line-height:1.8;letter-spacing:.35px}
+.footnote strong{color:#e8c46f;font-weight:600}
+@media(max-width:620px){.stage{gap:7px;margin-top:48px;padding-inline:10px}.medal{margin-bottom:12px}.domain{font-size:18px}.place{font-size:15px;letter-spacing:1px}.pedestal{height:80px}.first .pedestal{height:120px}.second .pedestal{height:95px}.third .pedestal{height:68px}.pedestal span{font-size:26px;bottom:10px}.first .domain{font-size:23px}.kicker{letter-spacing:3px}}
+@media(prefers-reduced-motion:reduce){.winner{opacity:1;transform:none;animation:none}.pedestal:after{animation:none}}
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<header>
+<a class="back" href="/app">← &nbsp; BACK TO NEOFIND</a>
+<p class="kicker">THE YEAR IN REVIEW · 2026</p>
+<h1>NEOFIND AWARDS</h1>
+<p class="subtitle">THE MOST VISITED DOMAINS OF THE YEAR</p>
+</header>
+<main class="stage" aria-label="2026 domain awards">
+<section class="winner third"><div class="medal">Ⅲ</div><div class="place">3RD PLACE</div><div class="domain">NeoFind</div><div class="pedestal"><span>03</span></div></section>
+<section class="winner first"><div class="medal">★</div><div class="place">1ST PLACE</div><div class="domain">YouTube</div><div class="laurel">✦ &nbsp; WINNER &nbsp; ✦</div><div class="pedestal"><span>01</span></div></section>
+<section class="winner second"><div class="medal">Ⅱ</div><div class="place">2ND PLACE</div><div class="domain">Google</div><div class="pedestal"><span>02</span></div></section>
+</main>
+<footer class="footnote">Based on the <strong>most frequently visited domains in 2026</strong>, according to the NeoFind year-end ranking. These awards celebrate the websites that defined the year. <br>© 2026 NeoFind · Search. Connect. Discover.</footer>
+</body>
+</html>
