@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>if(new URLSearchParams(location.search).get('p')==='credits'){location.replace('/credits.html');}</script>
+<script>const neoPage=new URLSearchParams(location.search).get('p');if(neoPage==='credits')location.replace('/credits.html');else if(neoPage==='awards')location.replace('/awards.html');</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>NeoFind</title>
