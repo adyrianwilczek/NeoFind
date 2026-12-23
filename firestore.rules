@@ -1117,10 +1117,12 @@ service cloud.firestore {
        ========================================================= */
 
     match /browserDevices/{deviceCode} {
+  // A user may read only their own device registration. The reserved system
+  // device is readable only by the verified owner account.
   allow get: if isLoggedIn()
     && (
-      deviceCode != 'dv00-0000-0000-0000'
-      || true
+      (deviceCode == 'dv00-0000-0000-0000' && isOwnerAccount())
+      || (resource.data.uid == request.auth.uid)
     );
 
   allow list: if false;
