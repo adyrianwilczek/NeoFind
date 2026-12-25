@@ -1362,6 +1362,15 @@ match /customShops/{shopId} {
       && product.get('description', '').size() <= 300;
   }
 
+  function currentProductLimit() {
+    let profile = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    let gold = profile.get('plan', '') == 'gold'
+      && profile.get('goldUntil', 0) > request.time.toMillis();
+    let premium = (profile.get('plan', '') == 'premium'
+      && profile.get('premiumUntil', 0) > request.time.toMillis()) || gold;
+    return gold ? 150 : premium ? 75 : 25;
+  }
+
   function validShopData() {
     return request.resource.data.keys().hasOnly([
         'shopId', 'ownerUid', 'ownerEmail', 'name',
@@ -1375,10 +1384,9 @@ match /customShops/{shopId} {
       && request.resource.data.name.size() <= 50
       && request.resource.data.products is list
       && request.resource.data.products.size() <= 150
-      && request.resource.data.products.hasAll(request.resource.data.products)
       && request.resource.data.productLimit in [25, 75, 150]
       && request.resource.data.products.size() <= request.resource.data.productLimit
-      && request.resource.data.products.all(product, validProduct(product));
+      && request.resource.data.productLimit == currentProductLimit();
   }
 
   // Public storefronts are readable; only the authenticated owner can change a shop.
