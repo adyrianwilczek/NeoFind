@@ -1469,7 +1469,8 @@ ipcMain.handle("transfer:copy-code", async () => {
 async function ensureShopBridge() {
   const candidates = Array.from(tabs.values()).filter(tab => {
     try {
-      if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return false;
+      // The account Shop must use the normal shared browser session, never a private tab.
+      if (!tab || tab.isPrivate || !tab.view || tab.view.webContents.isDestroyed()) return false;
       const rawUrl = String(tab.view.webContents.getURL() || tab.url || "");
       const url = new URL(rawUrl);
       return url.protocol === "https:" &&
@@ -1921,7 +1922,23 @@ ipcMain.handle("shop:spin-slot-machine", () => spinNativeShopSlotMachine());
 ipcMain.handle("shop:buy-premium", () => buyNativeShopPremium());
 ipcMain.handle("shop:buy-gold", () => buyNativeShopGold());
 ipcMain.handle("shop:redeem-code", (_event, code) => redeemNativeShopCode(code));
-ipcMain.handle("shop:open-sign-in", () => ({ ok:true, tabId:openTab("https://neofind.pl/app/", true) }));
+ipcMain.handle("shop:open-sign-in", () => {
+  const existing = Array.from(tabs.values()).find(tab => {
+    if (!tab || tab.isPrivate || !tab.view || tab.view.webContents.isDestroyed()) return false;
+    try {
+      const url = new URL(tab.view.webContents.getURL() || tab.url || "");
+      return url.protocol === "https:" &&
+        ["neofind.pl", "www.neofind.pl", "app.neofind.pl"].includes(url.hostname.toLowerCase()) &&
+        url.pathname.startsWith("/app");
+    } catch { return false; }
+  });
+  if (existing) {
+    activeTabId = existing.id;
+    showActiveTab();
+    return { ok:true, tabId:existing.id, reused:true };
+  }
+  return { ok:true, tabId:openTab("https://neofind.pl/app/", true), reused:false };
+});
 ipcMain.handle("shop:send-gift", (_event,type,email,message) => sendNativeShopChestGift(type,email,message));
 ipcMain.handle("shop:get-gifts", () => getNativeShopGifts());
 ipcMain.handle("shop:claim-gift", (_event,id) => claimNativeShopGift(id));
