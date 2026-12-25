@@ -309,4 +309,6 @@ exports.shopAction = onRequest(
 
 
 // Custom Shop MCP and API-key management endpoints.
-Object.assign(exports, require("./custom-shop-mcp"));
+const customShopMcpEndpoints = require("./custom-shop-mcp");
+exports.customShopKey = customShopMcpEndpoints.customShopKey;
+exports.customShopMcp = customShopMcpEndpoints.customShopMcp;
