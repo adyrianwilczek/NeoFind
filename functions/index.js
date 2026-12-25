@@ -306,3 +306,7 @@ exports.shopAction = onRequest(
     }
   }
 );
+
+
+// Custom Shop MCP and API-key management endpoints.
+Object.assign(exports, require("./custom-shop-mcp"));
