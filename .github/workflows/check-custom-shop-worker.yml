@@ -1,0 +1,19 @@
+name: Check NeoFind Shop Worker
+
+on:
+  push:
+    paths:
+      - "cloudflare/custom-shop-worker.js"
+      - ".github/workflows/check-custom-shop-worker.yml"
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker module syntax
+        run: node --input-type=module --check < cloudflare/custom-shop-worker.js
