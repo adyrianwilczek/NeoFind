@@ -1,0 +1,4 @@
+name = "neofind-shop-api"
+main = "custom-shop-worker.js"
+compatibility_date = "2026-12-25"
+workers_dev = true
