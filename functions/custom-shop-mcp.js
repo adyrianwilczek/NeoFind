@@ -201,6 +201,19 @@ const TOOLS = [
     name: "list_orders",
     description: "List recent order summaries for the connected user's own shop. Buyer identifiers are omitted.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false }
+  },
+  {
+    name: "update_order",
+    description: "Change the status of an order belonging to the connected user's own shop. Does not process payments or change inventory.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        orderId: { type: "string" },
+        status: { type: "string", enum: ["accepted", "rejected", "completed", "cancelled"] }
+      },
+      required: ["orderId", "status"],
+      additionalProperties: false
+    }
   }
 ];
 
@@ -279,6 +292,20 @@ async function runTool(uid, name, args) {
     const { shopId, shopRef } = await getOwnedShop(uid);
     await shopRef.update({ name: shopName, updatedAt: FieldValue.serverTimestamp() });
     return { ok: true, shopId, name: shopName };
+  }
+
+  if (name === "update_order") {
+    const orderId = String(args.orderId || "");
+    const status = String(args.status || "");
+    if (!orderId || !["accepted", "rejected", "completed", "cancelled"].includes(status)) throw new Error("INVALID_ORDER_UPDATE");
+    const { shopId } = await getOwnedShop(uid);
+    const orderRef = db.collection("customShopOrders").doc(orderId);
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists || snap.get("shopId") !== shopId) throw new Error("ORDER_NOT_FOUND");
+      tx.update(orderRef, { status, updatedAt: FieldValue.serverTimestamp() });
+    });
+    return { ok: true, orderId, status };
   }
 
   if (name === "get_analytics" || name === "list_orders") {
