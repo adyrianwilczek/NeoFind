@@ -1341,6 +1341,61 @@ function isXpProgressUpdate() {
     && request.resource.data.xpUpdatedAt == request.time;
 }
 
+// CUSTOM SHOPS
+match /customShops/{shopId} {
+  function validProduct(product) {
+    return product is map
+      && product.keys().hasOnly(['id', 'name', 'type', 'price', 'quantity', 'description'])
+      && product.id is string
+      && product.id.size() > 0
+      && product.name is string
+      && product.name.size() > 0
+      && product.name.size() <= 50
+      && product.type in ['normal', 'rare', 'epic', 'neofind', 'slot']
+      && product.price is int
+      && product.price >= 1
+      && product.price <= 1000000
+      && product.quantity is int
+      && product.quantity >= 1
+      && product.quantity <= 1000
+      && product.get('description', '') is string
+      && product.get('description', '').size() <= 300;
+  }
+
+  function validShopData() {
+    return request.resource.data.keys().hasOnly([
+        'shopId', 'ownerUid', 'ownerEmail', 'name',
+        'products', 'productLimit', 'createdAt', 'updatedAt'
+      ])
+      && request.resource.data.shopId == shopId
+      && request.resource.data.ownerUid == request.auth.uid
+      && request.resource.data.ownerEmail is string
+      && request.resource.data.name is string
+      && request.resource.data.name.size() > 0
+      && request.resource.data.name.size() <= 50
+      && request.resource.data.products is list
+      && request.resource.data.products.size() <= 150
+      && request.resource.data.products.hasAll(request.resource.data.products)
+      && request.resource.data.productLimit in [25, 75, 150]
+      && request.resource.data.products.size() <= request.resource.data.productLimit
+      && request.resource.data.products.all(product, validProduct(product));
+  }
+
+  // Public storefronts are readable; only the authenticated owner can change a shop.
+  allow read: if true;
+  allow create: if isLoggedIn() && validShopData()
+    && request.resource.data.createdAt == request.time
+    && request.resource.data.updatedAt == request.time;
+  allow update: if isLoggedIn()
+    && resource.data.ownerUid == request.auth.uid
+    && request.resource.data.ownerUid == resource.data.ownerUid
+    && request.resource.data.shopId == resource.data.shopId
+    && validShopData()
+    && request.resource.data.createdAt == resource.data.createdAt
+    && request.resource.data.updatedAt == request.time;
+  allow delete: if isLoggedIn() && resource.data.ownerUid == request.auth.uid;
+}
+
 // CUSTOM SHOP ORDERS
 match /customShopOrders/{orderId} {
 
