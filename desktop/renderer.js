@@ -733,13 +733,14 @@ function renderNativeShop(state) {
   premiumButton.textContent = state && state.premium ? "Already active" : state && state.gold ? "Gold active" : "Buy Premium";
   document.getElementById("nativeShopPlan").textContent = "Current plan: " + (state && state.plan === "gold" ? "◆ Gold" : state && state.plan === "premium" ? "◆ Premium" : "Free");
   document.body.classList.toggle("neo-gold-active", !!(state && state.gold));
-  const goldButton=document.getElementById("nativeShopBuyGold");
-  goldButton.disabled=!(state&&state.ok&&state.signedIn)||!!(state&&(state.premium||state.gold));
-  goldButton.textContent=state&&state.gold?"Already active":state&&state.premium?"Premium active":"Buy Gold";
-  document.getElementById("nativeShopGoldPrice").textContent="2500 Orbs";
+  const goldButton = document.getElementById("nativeShopBuyGold");
+  goldButton.disabled = !(state && state.ok && state.signedIn) || !!(state && (state.premium || state.gold));
+  goldButton.textContent = state && state.gold ? "Already active" : state && state.premium ? "Premium active" : "Buy Gold";
+  document.getElementById("nativeShopGoldPrice").textContent = "2500 Orbs";
   const discount = state && (state.premium || state.gold) ? 50 : (state && state.discountUses > 0 ? state.discountPercent : 0);
   const prices = {normal:25,rare:50,epic:100,neofind:200};
   Object.entries(nativeShopPrices).forEach(([type,node]) => {
+    if (!node) return;
     const price = Math.ceil(prices[type] * (100-discount)/100);
     node.textContent = state && state.tickets > 0 ? "0 Orbs · Shop Ticket" : price.toLocaleString() + " Orbs" + (discount ? " · -" + discount + "%" : "");
   });
@@ -747,36 +748,7 @@ function renderNativeShop(state) {
   document.getElementById("nativeShopInventory").textContent = state && state.signedIn
     ? ["Normal: "+(inventory.normal||0),"Rare: "+(inventory.rare||0),"Epic: "+(inventory.epic||0),"NeoFind: "+(inventory.neofind||0)].join(" · ")
     : "Sign in to view your inventory.";
-  
-async function refreshNativeShopGifts(){
-  const target=document.getElementById("nativeShopGiftsList");if(!target)return;target.textContent="Loading gifts…";
-  const result=await window.neoBrowser.getShopGifts();
-  if(!result||!result.ok){target.textContent=result&&result.message||"Could not load gifts.";return;}
-  if(!result.signedIn){target.textContent="Sign in to view received gifts.";return;}
-  if(!result.gifts||!result.gifts.length){target.textContent="No pending gifts.";return;}
-  target.innerHTML="";
-  result.gifts.forEach(gift=>{
-    const row=document.createElement("article");row.className="native-shop-gift-row";
-    const info=document.createElement("div"),title=document.createElement("strong"),note=document.createElement("small");
-    title.textContent=gift.item+" from "+gift.senderEmail;note.textContent=(gift.message?gift.message+" · ":"")+(gift.createdAt||"");info.append(title,note);
-    const claim=document.createElement("button");claim.className="primary-button";claim.type="button";claim.textContent="Claim";
-    claim.addEventListener("click",async()=>{claim.disabled=true;const res=await window.neoBrowser.claimShopGift(gift.id);if(res&&res.ok){setNativeShopStatus("Gift claimed: "+res.item);await refreshNativeShop();}else{setNativeShopStatus(res&&res.message||"Could not claim gift.",true);claim.disabled=false;}});
-    row.append(info,claim);target.append(row);
-  });
-}
-document.querySelectorAll("[data-shop-gift]").forEach(button=>button.addEventListener("click",async()=>{
-  if(!nativeShopState||!nativeShopState.signedIn){setNativeShopStatus("Sign in before sending a gift.",true);return;}
-  const email=window.prompt("Recipient's NeoFind account e-mail:");if(email===null)return;
-  const message=window.prompt("Optional message (leave empty for no message):")||"";
-  button.disabled=true;setNativeShopStatus("Sending gift…");
-  const res=await window.neoBrowser.sendShopGift(button.dataset.shopGift,email,message);
-  if(res&&res.ok){setNativeShopStatus("Gift sent: "+res.item+" for "+res.costOrbs+" Orbs.");await refreshNativeShop();}else setNativeShopStatus(res&&res.message||"Could not send gift.",true);
-  button.disabled=false;
-}));
-document.getElementById("nativeShopGiftsRefresh").addEventListener("click",refreshNativeShopGifts);
-document.getElementById("nativeShopManageStore").addEventListener("click",()=>window.neoBrowser.openCustomShopManager());
-
-document.querySelectorAll("[data-shop-buy]").forEach(button => {
+  document.querySelectorAll("[data-shop-buy]").forEach(button => {
     button.disabled = !(state && state.ok && state.signedIn);
     button.textContent = state && state.tickets > 0 ? "Use ticket" : "Buy";
   });
@@ -784,6 +756,94 @@ document.querySelectorAll("[data-shop-buy]").forEach(button => {
   else if (!state.signedIn) setNativeShopStatus("Sign in to your NeoFind account to load your Orbs and inventory.");
   else setNativeShopStatus("Connected to your NeoFind account.");
 }
+
+async function refreshNativeShopGifts() {
+  const target = document.getElementById("nativeShopGiftsList");
+  if (!target) return;
+  if (!nativeShopState || !nativeShopState.signedIn) {
+    target.textContent = "Sign in to view received gifts.";
+    return;
+  }
+  target.textContent = "Loading gifts…";
+  try {
+    const result = await window.neoBrowser.getShopGifts();
+    if (!result || !result.ok) {
+      target.textContent = result && result.message || "Could not load gifts.";
+      return;
+    }
+    if (!result.signedIn) {
+      target.textContent = "Sign in to view received gifts.";
+      return;
+    }
+    const gifts = Array.isArray(result.gifts) ? result.gifts : [];
+    target.replaceChildren();
+    if (!gifts.length) {
+      target.textContent = "No pending gifts.";
+      return;
+    }
+    gifts.forEach(gift => {
+      const row = document.createElement("article");
+      row.className = "native-shop-gift-row";
+      const info = document.createElement("div");
+      const title = document.createElement("strong");
+      const note = document.createElement("small");
+      title.textContent = (gift.item || "Gift") + " from " + (gift.senderEmail || "NeoFind user");
+      note.textContent = (gift.message ? gift.message + " · " : "") + (gift.createdAt || "");
+      info.append(title, note);
+      const claim = document.createElement("button");
+      claim.className = "primary-button";
+      claim.type = "button";
+      claim.textContent = "Claim";
+      claim.addEventListener("click", async () => {
+        claim.disabled = true;
+        try {
+          const res = await window.neoBrowser.claimShopGift(gift.id);
+          if (res && res.ok) {
+            setNativeShopStatus("Gift claimed: " + res.item);
+            await refreshNativeShop();
+          } else {
+            setNativeShopStatus(res && res.message || "Could not claim gift.", true);
+            claim.disabled = false;
+          }
+        } catch (error) {
+          setNativeShopStatus(String(error && error.message || error), true);
+          claim.disabled = false;
+        }
+      });
+      row.append(info, claim);
+      target.append(row);
+    });
+  } catch (error) {
+    target.textContent = String(error && error.message || error || "Could not load gifts.");
+  }
+}
+
+document.querySelectorAll("[data-shop-gift]").forEach(button => button.addEventListener("click", async () => {
+  if (!nativeShopState || !nativeShopState.signedIn) {
+    setNativeShopStatus("Sign in before sending a gift.", true);
+    return;
+  }
+  const email = window.prompt("Recipient's NeoFind account e-mail:");
+  if (email === null) return;
+  const message = window.prompt("Optional message (leave empty for no message):") || "";
+  button.disabled = true;
+  setNativeShopStatus("Sending gift…");
+  try {
+    const res = await window.neoBrowser.sendShopGift(button.dataset.shopGift, email, message);
+    if (res && res.ok) {
+      setNativeShopStatus("Gift sent: " + res.item + " for " + res.costOrbs + " Orbs.");
+      await refreshNativeShop();
+    } else {
+      setNativeShopStatus(res && res.message || "Could not send gift.", true);
+    }
+  } catch (error) {
+    setNativeShopStatus(String(error && error.message || error), true);
+  } finally {
+    button.disabled = false;
+  }
+}));
+document.getElementById("nativeShopGiftsRefresh")?.addEventListener("click", refreshNativeShopGifts);
+document.getElementById("nativeShopManageStore")?.addEventListener("click", () => window.neoBrowser.openCustomShopManager());
 
 const slotMachineSpinButton=document.getElementById("slotMachineSpin");
 const slotMachineReels=Array.from(document.querySelectorAll(".slot-reel"));
