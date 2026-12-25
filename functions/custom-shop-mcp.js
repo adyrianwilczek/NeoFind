@@ -5,6 +5,7 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
 const db = getFirestore();
 const KEY_COLLECTION = "customShopApiKeys";
+const KEY_OWNER_COLLECTION = "customShopApiKeyOwners";
 const PRODUCT_TYPES = new Set(["normal", "rare", "epic", "neofind", "slot"]);
 
 function sendError(res, status, error) {
@@ -84,27 +85,28 @@ async function issueOrRevokeKey(req, res) {
     const shopSnap = await db.collection("customShops").doc(shopId).get();
     if (!shopSnap.exists || shopSnap.get("ownerUid") !== uid) return sendError(res, 403, "SHOP_OWNERSHIP_REQUIRED");
 
-    const oldHash = String(profile.customShopApiKeyHash || "");
+    const ownerKeyRef = db.collection(KEY_OWNER_COLLECTION).doc(uid);
     if (action === "revoke") {
+      let revoked = false;
       await db.runTransaction(async tx => {
-        const freshUser = await tx.get(userRef);
-        const currentHash = String(freshUser.get("customShopApiKeyHash") || "");
-        if (currentHash) tx.delete(db.collection(KEY_COLLECTION).doc(currentHash));
-        tx.update(userRef, {
-          customShopApiKeyHash: FieldValue.delete(),
-          customShopApiKeyCreatedAt: FieldValue.delete()
-        });
+        const ownerKeySnap = await tx.get(ownerKeyRef);
+        const currentHash = String(ownerKeySnap.exists ? ownerKeySnap.get("keyHash") || "" : "");
+        if (currentHash) {
+          tx.delete(db.collection(KEY_COLLECTION).doc(currentHash));
+          tx.delete(ownerKeyRef);
+          revoked = true;
+        }
       });
-      return res.status(200).json({ ok: true, revoked: Boolean(oldHash) });
+      return res.status(200).json({ ok: true, revoked });
     }
 
     const key = "nfs_" + crypto.randomBytes(32).toString("base64url");
     const keyHash = crypto.createHash("sha256").update(key).digest("hex");
     const keyRef = db.collection(KEY_COLLECTION).doc(keyHash);
     await db.runTransaction(async tx => {
-      const freshUser = await tx.get(userRef);
+      const [freshUser, ownerKeySnap] = await Promise.all([tx.get(userRef), tx.get(ownerKeyRef)]);
       if (!freshUser.exists || freshUser.get("customShopId") !== shopId) throw new Error("SHOP_CHANGED_RETRY");
-      const currentHash = String(freshUser.get("customShopApiKeyHash") || "");
+      const currentHash = String(ownerKeySnap.exists ? ownerKeySnap.get("keyHash") || "" : "");
       if (currentHash) tx.delete(db.collection(KEY_COLLECTION).doc(currentHash));
       tx.create(keyRef, {
         ownerUid: uid,
@@ -112,9 +114,10 @@ async function issueOrRevokeKey(req, res) {
         active: true,
         createdAt: FieldValue.serverTimestamp()
       });
-      tx.update(userRef, {
-        customShopApiKeyHash: keyHash,
-        customShopApiKeyCreatedAt: FieldValue.serverTimestamp()
+      tx.set(ownerKeyRef, {
+        keyHash,
+        shopId,
+        updatedAt: FieldValue.serverTimestamp()
       });
     });
     return res.status(200).json({ ok: true, key, warning: "Copy this key now. It cannot be shown again." });
@@ -368,7 +371,12 @@ exports.customShopMcp = onRequest(
       const keySnap = await db.collection(KEY_COLLECTION).doc(keyHash).get();
       if (!keySnap.exists || keySnap.get("active") !== true) return sendError(res, 401, "INVALID_API_KEY");
       const uid = String(keySnap.get("ownerUid") || "");
-      if (!uid) return sendError(res, 401, "INVALID_API_KEY");
+      const keyShopId = String(keySnap.get("shopId") || "");
+      if (!uid || !keyShopId) return sendError(res, 401, "INVALID_API_KEY");
+      const ownerProfile = await db.collection("users").doc(uid).get();
+      if (!ownerProfile.exists || String(ownerProfile.get("customShopId") || "") !== keyShopId) {
+        return sendError(res, 401, "API_KEY_NO_LONGER_VALID");
+      }
 
       const body = req.body || {};
       const id = body.id === undefined ? null : body.id;
