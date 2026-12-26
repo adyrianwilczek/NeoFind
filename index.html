@@ -2259,6 +2259,7 @@ body.neo-theme-premium-gradient::before {
     <button onclick="openNeoSocial()">
     NeoSocial
 </button>
+<a href="/?p=awards" id="neoAwardsShortcut" style="display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-left:7px;padding:8px 13px;border-radius:12px;border:1px solid #f4d276;color:#ffe7a4;text-decoration:none;font:700 12px 'Oxanium',sans-serif;letter-spacing:.3px;background:linear-gradient(135deg,#9b681c,#e7bd59 52%,#805014);box-shadow:0 0 18px #e7bd5945,inset 0 1px #fff8;text-shadow:0 1px 2px #4c2b08;white-space:nowrap;transition:transform .2s,box-shadow .2s" onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 5px 24px #e7bd5970'" onmouseout="this.style.transform='none';this.style.boxShadow='0 0 18px #e7bd5945,inset 0 1px #fff8'">🏆 See 2026 Winners</a>
 </div>
 
     <!-- NeoFind Beta tabs: integrated into the existing NeoFind page -->
@@ -4390,7 +4391,7 @@ function closeAllPanels(updateUrl = true){
     setTyping(false);
     if(typingListener){ typingListener(); typingListener = null; }
     if(updateUrl && window.location.pathname === "/settings"){
-        history.pushState({ neoPage: "home" }, "", "/");
+        history.pushState({ neoPage: "home" }, "", "/?app=1");
     }
 }
 
@@ -13938,7 +13939,7 @@ async function giveOrbsToUser() {
     window.exitNeoAiRoute = function() {
         const fullPage = document.getElementById('neoAiFullPage');
         if (fullPage) fullPage.style.display = 'none';
-        history.pushState({}, '', window.location.pathname);
+        history.pushState({}, '', '/?app=1');
     };
 
     let neoHistory = [];
@@ -17313,7 +17314,7 @@ body.neo-marketing-mode #neoMarketingLanding{display:block!important;min-height:
    if(shopId){shopRef=shopDb.collection("customShops").doc(shopId);const s=await shopRef.get();if(s.exists)products=Array.isArray(s.data().products)?s.data().products:[];else shopId="";}
    editor.hidden=false;document.getElementById("nfShopId").textContent=shopId||"Not created";document.getElementById("nfShopName").value=shopRef?(await shopRef.get()).data().name||"":"";status.textContent="Plan: "+(gold?"Gold":premium?"Premium":"Free")+" · "+products.length+" / "+limit+" product slots";
    const renderProducts=()=>{const target=document.getElementById("nfProducts");target.innerHTML="";products.forEach((p,i)=>{const card=document.createElement("article");card.className="nf-store-card";const name=document.createElement("strong");name.textContent=p.name;const info=document.createElement("p");info.textContent=p.type+" · "+p.price+" Orbs · Qty "+p.quantity;const del=document.createElement("button");del.textContent="Remove";del.onclick=async()=>{products.splice(i,1);await save();renderProducts();};card.append(name,info,del);target.append(card);});};
-   const save=async()=>{const isNewShop=!shopId;if(isNewShop){shopId=Array.from(crypto.getRandomValues(new Uint8Array(6))).map(x=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[x%36]).join("");shopRef=shopDb.collection("customShops").doc(shopId);}const name=document.getElementById("nfShopName").value.trim()||"My NeoFind Shop";await shopRef.set({shopId,ownerUid:user.uid,ownerEmail:user.email||"",name,products,productLimit:limit,updatedAt:shopFirebase.firestore.FieldValue.serverTimestamp(),...(isNewShop?{createdAt:shopFirebase.firestore.FieldValue.serverTimestamp()}:{})},{merge:true});await shopDb.collection("users").doc(user.uid).set({customShopId:shopId},{merge:true});document.getElementById("nfShopId").textContent=shopId;status.textContent="Saved · neofind.pl/?p=shop/id="+shopId;};
+   const save=async()=>{const isNewShop=!shopId;if(isNewShop){shopId=Array.from(crypto.getRandomValues(new Uint8Array(6))).map(x=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[x%36]).join("");shopRef=shopDb.collection("customShops").doc(shopId);}const name=document.getElementById("nfShopName").value.trim()||"My NeoFind Shop";await shopRef.set({shopId,ownerUid:user.uid,ownerEmail:"",name,products,productLimit:limit,updatedAt:shopFirebase.firestore.FieldValue.serverTimestamp(),...(isNewShop?{createdAt:shopFirebase.firestore.FieldValue.serverTimestamp()}:{})},{merge:true});await shopDb.collection("users").doc(user.uid).set({customShopId:shopId},{merge:true});document.getElementById("nfShopId").textContent=shopId;status.textContent="Saved · neofind.pl/?p=shop/id="+shopId;};
    document.getElementById("nfShopSave").onclick=async()=>{try{await save();}catch(e){status.textContent=e.message||"Save failed.";}};document.getElementById("nfProductAdd").onclick=async()=>{if(products.length>=limit){status.textContent="Your plan allows up to "+limit+" products.";return;}const name=document.getElementById("nfProductName").value.trim(),price=Math.floor(Number(document.getElementById("nfProductPrice").value)),quantity=Math.floor(Number(document.getElementById("nfProductQuantity").value)),type=document.getElementById("nfProductType").value,description=document.getElementById("nfProductDescription").value.trim();if(!name||!Number.isFinite(price)||price<1||!Number.isFinite(quantity)||quantity<1){status.textContent="Enter a product name, valid price and quantity.";return;}products.push({id:crypto.randomUUID(),name,type,price,quantity,description});try{await save();renderProducts();document.getElementById("nfProductName").value="";}catch(e){products.pop();status.textContent=e.message||"Could not add product.";}};renderProducts();
    const apiStatus=document.getElementById("nfShopApiStatus"),apiKeyOutput=document.getElementById("nfShopApiKey"),apiCreate=document.getElementById("nfShopApiCreate"),apiRevoke=document.getElementById("nfShopApiRevoke");
    const setApiStatus=(message)=>{if(apiStatus)apiStatus.textContent=message;};
@@ -17333,7 +17334,7 @@ body.neo-marketing-mode #neoMarketingLanding{display:block!important;min-height:
  }
  if(storeMatch){
   const id=storeMatch[1].toUpperCase();render("NeoFind Shop",'<div id="nfPublicStatus" class="nf-store-status">Loading shop…</div><div id="nfPublicProducts" class="nf-store-grid"></div>');
-  ready(async()=>{const status=document.getElementById("nfPublicStatus"),target=document.getElementById("nfPublicProducts");try{const snap=await db.collection("customShops").doc(id).get();if(!snap.exists){status.textContent="Shop not found.";return;}const shop=snap.data()||{};document.querySelector("h1").textContent=shop.name||"NeoFind Shop";status.textContent="Shop ID: "+id+" · "+(shop.ownerEmail||"NeoFind seller");(shop.products||[]).forEach(p=>{const card=document.createElement("article");card.className="nf-store-card";const name=document.createElement("strong");name.textContent=p.name;const info=document.createElement("p");info.textContent=(p.description||p.type)+" · "+p.price+" Orbs · Qty "+p.quantity;card.append(name,info);target.append(card);});}catch(e){status.textContent=e.message||"Could not load shop.";}});return;
+  ready(async()=>{const status=document.getElementById("nfPublicStatus"),target=document.getElementById("nfPublicProducts");try{const snap=await db.collection("customShops").doc(id).get();if(!snap.exists){status.textContent="Shop not found.";return;}const shop=snap.data()||{};document.querySelector("h1").textContent=shop.name||"NeoFind Shop";status.textContent="Shop ID: "+id;(shop.products||[]).forEach(p=>{const card=document.createElement("article");card.className="nf-store-card";const name=document.createElement("strong");name.textContent=p.name;const info=document.createElement("p");info.textContent=(p.description||p.type)+" · "+p.price+" Orbs · Qty "+p.quantity;card.append(name,info);target.append(card);});}catch(e){status.textContent=e.message||"Could not load shop.";}});return;
  }
 })();
 
