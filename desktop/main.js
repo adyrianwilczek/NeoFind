@@ -1471,7 +1471,7 @@ async function ensureShopBridge() {
     try {
       // The account Shop must use the normal shared browser session, never a private tab.
       if (!tab || tab.isPrivate || !tab.view || tab.view.webContents.isDestroyed()) return false;
-      const rawUrl = String(tab.view.webContents.getURL() || tab.url || "");
+      const rawUrl = tab.view.webContents.getURL();
       const url = new URL(rawUrl);
       return url.protocol === "https:" &&
         ["neofind.pl","www.neofind.pl","app.neofind.pl"].includes(url.hostname.toLowerCase());
@@ -1926,7 +1926,7 @@ ipcMain.handle("shop:open-sign-in", () => {
   const existing = Array.from(tabs.values()).find(tab => {
     if (!tab || tab.isPrivate || !tab.view || tab.view.webContents.isDestroyed()) return false;
     try {
-      const url = new URL(tab.view.webContents.getURL() || tab.url || "");
+      const url = new URL(tab.view.webContents.getURL());
       return url.protocol === "https:" &&
         ["neofind.pl", "www.neofind.pl", "app.neofind.pl"].includes(url.hostname.toLowerCase()) &&
         url.pathname.startsWith("/app");
