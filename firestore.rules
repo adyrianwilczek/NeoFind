@@ -1117,13 +1117,10 @@ service cloud.firestore {
        ========================================================= */
 
     match /browserDevices/{deviceCode} {
-  // A user may read only their own device registration. The reserved system
-  // device is readable only by the verified owner account.
+  // Nadawca musi odczytać uid urządzenia, którego kod dostał od odbiorcy.
+  // Urządzenie systemowe odczytuje tylko właściciel NeoFind.
   allow get: if isLoggedIn()
-    && (
-      (deviceCode == 'dv00-0000-0000-0000' && isOwnerAccount())
-      || (resource.data.uid == request.auth.uid)
-    );
+    && (deviceCode != 'dv00-0000-0000-0000' || isOwnerAccount());
 
   allow list: if false;
 
@@ -1378,7 +1375,7 @@ match /customShops/{shopId} {
       ])
       && request.resource.data.shopId == shopId
       && request.resource.data.ownerUid == request.auth.uid
-      && request.resource.data.ownerEmail is string
+      && request.resource.data.ownerEmail == ''
       && request.resource.data.name is string
       && request.resource.data.name.size() > 0
       && request.resource.data.name.size() <= 50
