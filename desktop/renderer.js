@@ -909,8 +909,11 @@ async function refreshNativeShop() {
 }
 function startNativeShopLoginPoll() {
   stopNativeShopLoginPoll();
+  let checking = false;
   nativeShopLoginPoll = setInterval(async () => {
+    if (checking) return;
     if (nativeShopOverlay.classList.contains("hidden")) { stopNativeShopLoginPoll(); return; }
+    checking = true;
     try {
       const state = await window.neoBrowser.getShopState();
       if (state && state.signedIn) {
@@ -920,6 +923,7 @@ function startNativeShopLoginPoll() {
         setNativeShopStatus("Connected to your NeoFind account.");
       }
     } catch (_) {}
+    checking = false;
   }, 2200);
 }
 async function openNativeShop() {

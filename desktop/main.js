@@ -117,7 +117,7 @@ function inspectHttpsCertificate(hostname, port = 443) {
   });
 }
 
-const HOME_URL = "https://neofind.pl/app/";
+const HOME_URL = "https://neofind.pl/?app=1";
 let mainWindow;
 let permissionCheckHandler = null;
 let permissionRequestHandler = null;
@@ -843,7 +843,7 @@ function normalizeAddress(input) {
   if (/^ulululu:\/\//i.test(value)) { try { const u = new URL(value); return "https://ulululu.neofind.local/?q=" + encodeURIComponent(u.searchParams.get("q") || ""); } catch {} }
   if (/^about:announcements$/i.test(value)) return "about:announcements";
   if (!value || /^about:(blank|home)$/i.test(value)) return "about:blank";
-  if (/^(profile|link)$/i.test(value)) return HOME_URL + "?p=profile";
+  if (/^(profile|link)$/i.test(value)) return HOME_URL + "&p=profile";
   if (/^file:/i.test(value)) { try { const url = new URL(value); if (url.protocol === "file:") return url.href; } catch {} }
   if (/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(value) || /^\.\.?[\\/]/.test(value)) {
     try { return pathToFileURL(path.resolve(value)).href; } catch {}
@@ -1506,6 +1506,8 @@ async function ensureShopBridge() {
           if (!signedOutFallback) signedOutFallback = wc;
           break;
         }
+        // Wczytana strona bez Firebase, np. awards.html, nigdy nie będzie gotowa.
+        if (await wc.executeJavaScript(`document.readyState === "complete" && !window.firebase`)) break;
       } catch (_) {}
       await new Promise(resolve => setTimeout(resolve, 250));
     }
@@ -1929,7 +1931,7 @@ ipcMain.handle("shop:open-sign-in", () => {
       const url = new URL(tab.view.webContents.getURL());
       return url.protocol === "https:" &&
         ["neofind.pl", "www.neofind.pl", "app.neofind.pl"].includes(url.hostname.toLowerCase()) &&
-        url.pathname.startsWith("/app");
+        (url.pathname.startsWith("/app") || url.searchParams.get("app") === "1");
     } catch { return false; }
   });
   if (existing) {
@@ -1937,7 +1939,7 @@ ipcMain.handle("shop:open-sign-in", () => {
     showActiveTab();
     return { ok:true, tabId:existing.id, reused:true };
   }
-  return { ok:true, tabId:openTab("https://neofind.pl/app/", true), reused:false };
+  return { ok:true, tabId:openTab(HOME_URL, true), reused:false };
 });
 ipcMain.handle("shop:send-gift", (_event,type,email,message) => sendNativeShopChestGift(type,email,message));
 ipcMain.handle("shop:get-gifts", () => getNativeShopGifts());
