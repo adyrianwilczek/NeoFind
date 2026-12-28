@@ -831,10 +831,114 @@ service cloud.firestore {
       return !request.resource.data.keys().hasAny(['email']);
     }
 
+    function socialProfile(uid) {
+      return /databases/$(database)/documents/socialProfiles/$(uid);
+    }
+
+    // Ban nadany w panelu NeoSocial zapisuje się w profilu społecznym.
+    function canPublish() {
+      return notBanned()
+        && (
+          !exists(socialProfile(request.auth.uid))
+          || get(socialProfile(request.auth.uid)).data.get('banned', false) != true
+        );
+    }
+
+    // Znaczek w treści musi zgadzać się ze znaczkiem w profilu.
+    function honestVerified() {
+      return request.resource.data.get('verified', false) == false
+        || get(socialProfile(request.auth.uid)).data.get('verified', false) == true;
+    }
+
+    function minusOne(value) {
+      return value > 0 ? value - 1 : 0;
+    }
+
+    function countUp(before, after, key) {
+      return after.get(key, 0) == before.get(key, 0) + 1;
+    }
+
+    function countDown(before, after, key) {
+      return after.get(key, 0) == minusOne(before.get(key, 0));
+    }
+
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // Licznik polubień rośnie tylko z nowym polubieniem i maleje tylko z usuniętym.
+    function isLikeStep(likeId) {
+      let like = /databases/$(database)/documents/socialLikes/$(likeId);
+      return isLoggedIn()
+        && onlyChanged(['likes'])
+        && (
+          (!exists(like) && existsAfter(like) && countUp(resource.data, request.resource.data, 'likes'))
+          || (exists(like) && !existsAfter(like) && countDown(resource.data, request.resource.data, 'likes'))
+        );
+    }
+
+    function isCommentStep(targetId, type) {
+      let comment = /databases/$(database)/documents/socialComments/$(request.resource.data.lastCommentId);
+      return isLoggedIn()
+        && onlyChanged(['comments', 'lastCommentId'])
+        && (
+          (
+            !exists(comment) && existsAfter(comment)
+            && getAfter(comment).data.targetId == targetId
+            && getAfter(comment).data.type == type
+            && countUp(resource.data, request.resource.data, 'comments')
+          )
+          || (
+            exists(comment) && !existsAfter(comment)
+            && get(comment).data.targetId == targetId
+            && get(comment).data.type == type
+            && countDown(resource.data, request.resource.data, 'comments')
+          )
+        );
+    }
+
     match /socialProfiles/{userId} {
+      function isFollowStep(followId, key, allowed) {
+        let follow = /databases/$(database)/documents/socialFollows/$(followId);
+        return isLoggedIn()
+          && onlyChanged(allowed)
+          && (
+            (!exists(follow) && existsAfter(follow) && countUp(resource.data, request.resource.data, key))
+            || (exists(follow) && !existsAfter(follow) && countDown(resource.data, request.resource.data, key))
+          );
+      }
+
       allow read: if true;
-      allow create: if isOwner(userId) && notBanned() && noPublicEmail();
-      allow update: if ((isOwner(userId) && notBanned()) || isAdmin()) && noPublicEmail();
+      allow create: if isOwner(userId) && notBanned() && noPublicEmail()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'handle', 'avatar', 'bio', 'followers', 'following',
+          'verified', 'warnings', 'banned', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.get('followers', 0) == 0
+        && request.resource.data.get('following', 0) == 0
+        && request.resource.data.get('warnings', 0) == 0
+        && request.resource.data.get('verified', false) == false
+        && request.resource.data.get('banned', false) == false;
+      // verified, banned, warnings i ręczna zmiana liczników: tylko admin.
+      allow update: if noPublicEmail() && (
+        isAdmin()
+        || (
+          isOwner(userId)
+          && notBanned()
+          && onlyChanged(['uid', 'username', 'handle', 'avatar', 'bio', 'updatedAt'])
+          && request.resource.data.uid == userId
+        )
+        || (
+          isOwner(userId)
+          && request.resource.data.lastFollowId.split('_')[0] == userId
+          && isFollowStep(request.resource.data.lastFollowId, 'following', ['following', 'lastFollowId'])
+        )
+        || (
+          !isOwner(userId)
+          && isFollowStep(request.auth.uid + '_' + userId, 'followers', ['followers'])
+        )
+      );
       allow delete: if isAdmin();
     }
 
@@ -846,8 +950,15 @@ service cloud.firestore {
       allow read: if true;
 
       allow create: if (
-        notBanned()
+        canPublish()
         && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'handle', 'avatar', 'verified', 'text', 'imageUrl',
+          'likes', 'comments', 'createdAt'
+        ])
+        && request.resource.data.get('likes', 0) == 0
+        && request.resource.data.get('comments', 0) == 0
+        && honestVerified()
         && noPublicEmail()
       ) || (
         isOwnerAccount()
@@ -859,12 +970,17 @@ service cloud.firestore {
         && noPublicEmail()
       );
 
-      allow update: if notBanned()
-        && (
-          resource.data.uid == request.auth.uid
-          || isAdmin()
+      // Autor zmienia tylko treść. moderationStatus zmienia wyłącznie admin.
+      allow update: if noPublicEmail() && (
+        isAdmin()
+        || (
+          canPublish()
+          && resource.data.uid == request.auth.uid
+          && onlyChanged(['text', 'imageUrl', 'updatedAt'])
         )
-        && noPublicEmail();
+        || isLikeStep(request.auth.uid + '_' + postId)
+        || isCommentStep(postId, 'post')
+      );
 
       allow delete: if isLoggedIn()
         && (
@@ -881,8 +997,15 @@ service cloud.firestore {
       allow read: if true;
 
       allow create: if (
-        notBanned()
+        canPublish()
         && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'handle', 'avatar', 'verified', 'videoUrl', 'caption', 'publicId',
+          'likes', 'comments', 'createdAt'
+        ])
+        && request.resource.data.get('likes', 0) == 0
+        && request.resource.data.get('comments', 0) == 0
+        && honestVerified()
         && noPublicEmail()
       ) || (
         isOwnerAccount()
@@ -894,12 +1017,17 @@ service cloud.firestore {
         && noPublicEmail()
       );
 
-      allow update: if notBanned()
-        && (
-          resource.data.uid == request.auth.uid
-          || isAdmin()
+      // Autor zmienia tylko treść. moderationStatus zmienia wyłącznie admin.
+      allow update: if noPublicEmail() && (
+        isAdmin()
+        || (
+          canPublish()
+          && resource.data.uid == request.auth.uid
+          && onlyChanged(['caption', 'updatedAt'])
         )
-        && noPublicEmail();
+        || isLikeStep(request.auth.uid + '_reel_' + reelId)
+        || isCommentStep(reelId, 'reel')
+      );
 
       allow delete: if isLoggedIn()
         && (
@@ -913,21 +1041,40 @@ service cloud.firestore {
        ========================================================= */
 
     match /socialFollows/{followId} {
+      function targetCount(targetUid, up) {
+        return !exists(socialProfile(targetUid))
+          || (up
+            ? countUp(get(socialProfile(targetUid)).data, getAfter(socialProfile(targetUid)).data, 'followers')
+            : countDown(get(socialProfile(targetUid)).data, getAfter(socialProfile(targetUid)).data, 'followers'));
+      }
+
+      function ownCount(up) {
+        let before = get(socialProfile(request.auth.uid)).data;
+        let after = getAfter(socialProfile(request.auth.uid)).data;
+        return after.lastFollowId == followId
+          && (up ? countUp(before, after, 'following') : countDown(before, after, 'following'));
+      }
+
       allow read: if true;
 
-      allow create: if notBanned()
+      allow create: if canPublish()
+        && request.resource.data.keys().hasOnly(['uid', 'followerUid', 'followingUid', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.followerUid == request.auth.uid
         && request.resource.data.followingUid is string
-        && request.resource.data.followingUid != request.auth.uid;
+        && request.resource.data.followingUid != request.auth.uid
+        && followId == request.auth.uid + '_' + request.resource.data.followingUid
+        && ownCount(true)
+        && targetCount(request.resource.data.followingUid, true);
 
-      allow update: if notBanned()
-        && resource.data.uid == request.auth.uid;
+      allow update: if false;
 
-      allow delete: if isLoggedIn()
-        && (
-          resource.data.uid == request.auth.uid
-          || isAdmin()
+      allow delete: if isAdmin()
+        || (
+          isLoggedIn()
+          && resource.data.uid == request.auth.uid
+          && ownCount(false)
+          && targetCount(resource.data.followingUid, false)
         );
     }
 
@@ -936,15 +1083,45 @@ service cloud.firestore {
        ========================================================= */
 
     match /socialLikes/{likeId} {
+      function likeTarget(like) {
+        return like.type == 'reel'
+          ? /databases/$(database)/documents/socialReels/$(like.reelId)
+          : /databases/$(database)/documents/socialPosts/$(like.postId);
+      }
+
       allow read: if true;
 
-      allow create: if notBanned()
-        && request.resource.data.uid == request.auth.uid;
-
-      allow delete: if isLoggedIn()
+      allow create: if canPublish()
+        && request.resource.data.keys().hasOnly(['uid', 'postId', 'reelId', 'type', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
         && (
-          resource.data.uid == request.auth.uid
-          || isAdmin()
+          (
+            request.resource.data.type == 'post'
+            && likeId == request.auth.uid + '_' + request.resource.data.postId
+          )
+          || (
+            request.resource.data.type == 'reel'
+            && likeId == request.auth.uid + '_reel_' + request.resource.data.reelId
+          )
+        )
+        && countUp(
+          get(likeTarget(request.resource.data)).data,
+          getAfter(likeTarget(request.resource.data)).data,
+          'likes'
+        );
+
+      allow delete: if isAdmin()
+        || (
+          isLoggedIn()
+          && resource.data.uid == request.auth.uid
+          && (
+            !exists(likeTarget(resource.data))
+            || countDown(
+              get(likeTarget(resource.data)).data,
+              getAfter(likeTarget(resource.data)).data,
+              'likes'
+            )
+          )
         );
 
       allow update: if false;
@@ -955,25 +1132,55 @@ service cloud.firestore {
        ========================================================= */
 
     match /socialComments/{commentId} {
+      function commentTarget(comment) {
+        return comment.type == 'reel'
+          ? /databases/$(database)/documents/socialReels/$(comment.targetId)
+          : /databases/$(database)/documents/socialPosts/$(comment.targetId);
+      }
+
       allow read: if true;
 
-      allow create: if notBanned()
+      allow create: if canPublish()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'handle', 'avatar', 'verified',
+          'type', 'targetId', 'text', 'createdAt'
+        ])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.type in ['post', 'reel']
         && request.resource.data.targetId is string
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 500
-        && noPublicEmail();
+        && honestVerified()
+        && getAfter(commentTarget(request.resource.data)).data.lastCommentId == commentId
+        && countUp(
+          get(commentTarget(request.resource.data)).data,
+          getAfter(commentTarget(request.resource.data)).data,
+          'comments'
+        );
 
-      allow update: if notBanned()
+      allow update: if canPublish()
         && resource.data.uid == request.auth.uid
-        && noPublicEmail();
+        && onlyChanged(['text', 'updatedAt'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 500;
 
-      allow delete: if isLoggedIn()
-        && (
-          resource.data.uid == request.auth.uid
-          || isAdmin()
+      allow delete: if isAdmin()
+        || (
+          isLoggedIn()
+          && resource.data.uid == request.auth.uid
+          && (
+            !exists(commentTarget(resource.data))
+            || (
+              getAfter(commentTarget(resource.data)).data.lastCommentId == commentId
+              && countDown(
+                get(commentTarget(resource.data)).data,
+                getAfter(commentTarget(resource.data)).data,
+                'comments'
+              )
+            )
+          )
         );
     }
 

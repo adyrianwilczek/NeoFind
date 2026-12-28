@@ -257,6 +257,83 @@
             .increment(value);
     }
 
+    /*
+     * Licznik i dokument relacji zapisujemy w jednej transakcji.
+     * Reguły Firestore odrzucają licznik bez pasującego polubienia,
+     * komentarza lub obserwowania.
+     */
+    function stepCount(value, delta) {
+        // increment liczy serwer, więc równoczesne kliknięcia się nie gubią.
+        if (delta < 0 && !(Number(value) > 0)) return 0;
+        return increment(delta);
+    }
+
+    async function toggleLike(db, uid, type, targetId) {
+        const isReel = type === "reel";
+        const likeRef = db.collection(NS.likes).doc(
+            isReel ? `${uid}_reel_${targetId}` : `${uid}_${targetId}`
+        );
+        const targetRef = db.collection(isReel ? NS.reels : NS.posts).doc(targetId);
+
+        await db.runTransaction(async transaction => {
+            const like = await transaction.get(likeRef);
+            const target = await transaction.get(targetRef);
+
+            if (like.exists) {
+                transaction.delete(likeRef);
+            } else {
+                if (!target.exists) throw new Error("Content not found.");
+                transaction.set(likeRef, {
+                    uid,
+                    [isReel ? "reelId" : "postId"]: targetId,
+                    type: isReel ? "reel" : "post",
+                    createdAt: serverTimestamp()
+                });
+            }
+
+            if (target.exists) {
+                transaction.update(targetRef, {
+                    likes: stepCount(target.data().likes, like.exists ? -1 : 1)
+                });
+            }
+        });
+    }
+
+    async function setFollowing(db, uid, targetUid, follow) {
+        const followId = makeFollowId(uid, targetUid);
+        const followRef = db.collection(NS.follows).doc(followId);
+        const ownRef = db.collection(NS.profiles).doc(uid);
+        const targetRef = db.collection(NS.profiles).doc(targetUid);
+
+        await db.runTransaction(async transaction => {
+            const existing = await transaction.get(followRef);
+            const own = await transaction.get(ownRef);
+            const target = await transaction.get(targetRef);
+            if (existing.exists === follow) return;
+
+            const delta = follow ? 1 : -1;
+            if (follow) {
+                transaction.set(followRef, {
+                    uid,
+                    followerUid: uid,
+                    followingUid: targetUid,
+                    createdAt: serverTimestamp()
+                });
+            } else {
+                transaction.delete(followRef);
+            }
+            transaction.update(ownRef, {
+                following: stepCount(own.data()?.following, delta),
+                lastFollowId: followId
+            });
+            if (target.exists) {
+                transaction.update(targetRef, {
+                    followers: stepCount(target.data().followers, delta)
+                });
+            }
+        });
+    }
+
     function safeHandle(value) {
         return String(value || "")
             .trim()
@@ -1427,58 +1504,11 @@
                 return;
             }
 
-            /*
-             * IMPORTANT:
-             * "uid" is included because
-             * your Firestore Rules require it.
-             */
+            if (!await ensureProfile()) {
+                throw new Error("Own profile unavailable.");
+            }
 
-            await followRef.set({
-                uid:
-                    user.uid,
-                followerUid:
-                    user.uid,
-                followingUid:
-                    targetUid,
-                createdAt:
-                    serverTimestamp()
-            });
-
-            await db
-                .collection(
-                    NS.profiles
-                )
-                .doc(
-                    user.uid
-                )
-                .set(
-                    {
-                        following:
-                            increment(1)
-                    },
-                    {
-                        merge:
-                            true
-                    }
-                );
-
-            await db
-                .collection(
-                    NS.profiles
-                )
-                .doc(
-                    targetUid
-                )
-                .set(
-                    {
-                        followers:
-                            increment(1)
-                    },
-                    {
-                        merge:
-                            true
-                    }
-                );
+            await setFollowing(db, user.uid, targetUid, true);
 
             toast(
                 "Following."
@@ -1554,43 +1584,7 @@
                 return;
             }
 
-            await followRef.delete();
-
-            await db
-                .collection(
-                    NS.profiles
-                )
-                .doc(
-                    user.uid
-                )
-                .set(
-                    {
-                        following:
-                            increment(-1)
-                    },
-                    {
-                        merge:
-                            true
-                    }
-                );
-
-            await db
-                .collection(
-                    NS.profiles
-                )
-                .doc(
-                    targetUid
-                )
-                .set(
-                    {
-                        followers:
-                            increment(-1)
-                    },
-                    {
-                        merge:
-                            true
-                    }
-                );
+            await setFollowing(db, user.uid, targetUid, false);
 
             toast(
                 "Unfollowed."
@@ -2107,71 +2101,7 @@
         }
 
         try {
-            const likeId =
-                `${user.uid}_${postId}`;
-
-            const likeRef =
-                db
-                    .collection(
-                        NS.likes
-                    )
-                    .doc(
-                        likeId
-                    );
-
-            const existing =
-                await likeRef.get();
-
-            const postRef =
-                db
-                    .collection(
-                        NS.posts
-                    )
-                    .doc(
-                        postId
-                    );
-
-            if (
-                existing.exists
-            ) {
-
-                await likeRef.delete();
-
-                await postRef.set(
-                    {
-                        likes:
-                            increment(-1)
-                    },
-                    {
-                        merge:
-                            true
-                    }
-                );
-
-            } else {
-
-                await likeRef.set({
-                    uid:
-                        user.uid,
-                    postId:
-                        postId,
-                    type:
-                        "post",
-                    createdAt:
-                        serverTimestamp()
-                });
-
-                await postRef.set(
-                    {
-                        likes:
-                            increment(1)
-                    },
-                    {
-                        merge:
-                            true
-                    }
-                );
-            }
+            await toggleLike(db, user.uid, "post", postId);
 
             await render(
                 "home"
@@ -2598,11 +2528,25 @@
                     user.uid
                 );
 
-            await db
-                .collection(
-                    NS.comments
-                )
-                .add({
+            const commentRef =
+                db.collection(NS.comments).doc();
+
+            const targetRef =
+                db
+                    .collection(
+                        type === "reel" ? NS.reels : NS.posts
+                    )
+                    .doc(targetId);
+
+            await db.runTransaction(async transaction => {
+                const target =
+                    await transaction.get(targetRef);
+
+                if (!target.exists) {
+                    throw new Error("Content not found.");
+                }
+
+                transaction.set(commentRef, {
                     uid:
                         user.uid,
 
@@ -2636,51 +2580,11 @@
                         serverTimestamp()
                 });
 
-            if (
-                type ===
-                "post"
-            ) {
-                await db
-                    .collection(
-                        NS.posts
-                    )
-                    .doc(
-                        targetId
-                    )
-                    .set(
-                        {
-                            comments:
-                                increment(1)
-                        },
-                        {
-                            merge:
-                                true
-                        }
-                    );
-            }
-
-            if (
-                type ===
-                "reel"
-            ) {
-                await db
-                    .collection(
-                        NS.reels
-                    )
-                    .doc(
-                        targetId
-                    )
-                    .set(
-                        {
-                            comments:
-                                increment(1)
-                        },
-                        {
-                            merge:
-                                true
-                        }
-                    );
-            }
+                transaction.update(targetRef, {
+                    comments: stepCount(target.data().comments, 1),
+                    lastCommentId: commentRef.id
+                });
+            });
 
             toast(
                 "Comment added."
@@ -2757,8 +2661,6 @@
                 return false;
             }
 
-            await ref.delete();
-
             const targetRef =
                 db
                     .collection(
@@ -2773,16 +2675,19 @@
                         comment.targetId
                     );
 
-            await targetRef.set(
-                {
-                    comments:
-                        increment(-1)
-                },
-                {
-                    merge:
-                        true
+            await db.runTransaction(async transaction => {
+                const current = await transaction.get(ref);
+                const target = await transaction.get(targetRef);
+                if (!current.exists) return;
+
+                transaction.delete(ref);
+                if (target.exists) {
+                    transaction.update(targetRef, {
+                        comments: stepCount(target.data().comments, -1),
+                        lastCommentId: commentId
+                    });
                 }
-            );
+            });
 
             toast(
                 "Comment deleted."
@@ -3352,71 +3257,7 @@
         }
 
         try {
-            const likeId =
-                `${user.uid}_reel_${reelId}`;
-
-            const ref =
-                db
-                    .collection(
-                        NS.likes
-                    )
-                    .doc(
-                        likeId
-                    );
-
-            const exists =
-                await ref.get();
-
-            const reelRef =
-                db
-                    .collection(
-                        NS.reels
-                    )
-                    .doc(
-                        reelId
-                    );
-
-            if (
-                exists.exists
-            ) {
-
-                await ref.delete();
-
-                await reelRef.set(
-                    {
-                        likes:
-                            increment(-1)
-                    },
-                    {
-                        merge:
-                            true
-                    }
-                );
-
-            } else {
-
-                await ref.set({
-                    uid:
-                        user.uid,
-                    reelId:
-                        reelId,
-                    type:
-                        "reel",
-                    createdAt:
-                        serverTimestamp()
-                });
-
-                await reelRef.set(
-                    {
-                        likes:
-                            increment(1)
-                    },
-                    {
-                        merge:
-                            true
-                    }
-                );
-            }
+            await toggleLike(db, user.uid, "reel", reelId);
 
             await render(
                 "reels"
@@ -5176,6 +5017,14 @@
                         doc.id,
                     ...doc.data()
                 }))
+                .filter(post =>
+                    uid === currentUser()?.uid ||
+                    isAdmin() ||
+                    (
+                        post.moderationStatus !== "pending" &&
+                        post.moderationStatus !== "removed"
+                    )
+                )
                 .sort(
                     (a, b) =>
                         getTimestamp(
