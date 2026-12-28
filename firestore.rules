@@ -37,6 +37,16 @@ service cloud.firestore {
         && request.auth.token.email.lower() == "adrian.wilczek@hotmail.com";
     }
 
+    // Zbanowany może czytać i usuwać swoje treści oraz pisać do supportu,
+    // ale nie może publikować ani wysyłać wiadomości.
+    function notBanned() {
+      return isLoggedIn()
+        && request.auth.token.email != null
+        && !exists(
+          /databases/$(database)/documents/bannedUsers/$(request.auth.token.email.lower())
+        );
+    }
+
     /* =========================================================
        NEOFIND
        ========================================================= */
@@ -86,35 +96,57 @@ service cloud.firestore {
     match /users/{userId}/announcements/{announcementId} {
       allow read: if isAdmin() || isOwner(userId);
 
-      allow create: if isAdmin()
-        || (
-          isLoggedIn()
-          && request.resource.data.keys().hasOnly([
+      // Strona pokazuje tylko tytuł i treść, więc tytuł musi pasować do typu,
+      // a treść musi zaczynać się od adresu prawdziwego nadawcy.
+      function isUserNotice() {
+        let d = request.resource.data;
+        let sender = request.auth.token.email;
+        return notBanned()
+          && request.auth.token.email_verified == true
+          && d.keys().hasOnly([
+            'title', 'body', 'type', 'from', 'inviteId', 'createdAt', 'read'
+          ])
+          && d.from == sender
+          && d.read == false
+          && d.createdAt == request.time
+          && d.body is string
+          && d.body.size() <= 1000
+          && d.body[0:sender.size()] == sender
+          && (
+            (d.type == 'friend_request' && d.title == 'New friend request')
+            || (d.type == 'friend_accept' && d.title == 'Friend request accepted')
+            || (d.type == 'chat_message' && d.title == 'New chat message')
+            || (d.type == 'tic_tac_toe_invite' && d.title == 'Tic Tac Toe invitation')
+          );
+      }
+
+      // Własna skrzynka: tu strona kopiuje między innymi ogłoszenia globalne.
+      function isOwnNotice() {
+        let d = request.resource.data;
+        return isOwner(userId)
+          && d.keys().hasOnly([
             'title', 'body', 'type', 'from',
             'globalId', 'createdAt', 'read'
           ])
-          && request.resource.data.title is string
-          && request.resource.data.title.size() > 0
-          && request.resource.data.title.size() <= 200
-          && request.resource.data.body is string
-          && request.resource.data.body.size() <= 5000
-          && request.resource.data.type is string
-          && request.resource.data.type in [
+          && d.title is string
+          && d.title.size() > 0
+          && d.title.size() <= 200
+          && d.body is string
+          && d.body.size() <= 10000
+          && d.type in [
             'chat_message', 'friend_request', 'premium_purchase',
             'admin_orbs', 'admin', 'global', 'system'
           ]
-          && request.resource.data.read is bool
-        );
+          && d.read is bool;
+      }
+
+      allow create: if isAdmin() || isOwnNotice() || isUserNotice();
 
       allow update: if isAdmin()
         || (
           isOwner(userId)
-          && request.resource.data.title == resource.data.title
-          && request.resource.data.body == resource.data.body
-          && request.resource.data.type == resource.data.type
-          && request.resource.data.globalId == resource.data.globalId
-          && request.resource.data.from == resource.data.from
-          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['read', 'hidden'])
         );
 
       allow delete: if isAdmin() || isOwner(userId);
@@ -131,7 +163,7 @@ service cloud.firestore {
           || resource.data.to == request.auth.token.email
         );
 
-      allow create: if isLoggedIn()
+      allow create: if notBanned()
         && request.auth.token.email_verified == true
         && request.resource.data.keys().hasOnly(['from', 'to', 'status', 'date'])
         && request.resource.data.from == request.auth.token.email
@@ -143,7 +175,7 @@ service cloud.firestore {
           || reqId == request.resource.data.to.lower() + '__' + request.resource.data.from.lower()
         );
 
-      allow update: if isLoggedIn()
+      allow update: if notBanned()
         && resource.data.to == request.auth.token.email
         && resource.data.status == 'pending'
         && request.resource.data.status == 'accepted'
@@ -164,11 +196,16 @@ service cloud.firestore {
        ========================================================= */
 
     match /chats/{chatId} {
-      allow read, write: if isLoggedIn()
-        && (
-          chatId.split('__')[0] == request.auth.token.email
-          || chatId.split('__')[1] == request.auth.token.email
-        );
+      function isChatMember() {
+        return isLoggedIn()
+          && (
+            chatId.split('__')[0] == request.auth.token.email
+            || chatId.split('__')[1] == request.auth.token.email
+          );
+      }
+
+      allow read, delete: if isChatMember();
+      allow create, update: if isChatMember() && notBanned();
     }
 
     match /chats/{chatId}/messages/{msgId} {
@@ -183,9 +220,15 @@ service cloud.firestore {
       allow read: if isParticipant();
 
       allow create: if isParticipant()
+        && notBanned()
         && request.resource.data.from == request.auth.token.email;
 
-      allow update, delete: if isParticipant()
+      allow update: if isParticipant()
+        && notBanned()
+        && resource.data.from == request.auth.token.email
+        && request.resource.data.from == resource.data.from;
+
+      allow delete: if isParticipant()
         && resource.data.from == request.auth.token.email;
     }
 
@@ -244,7 +287,7 @@ service cloud.firestore {
 
     match /ratings/{doc} {
       allow read: if isLoggedIn();
-      allow create: if isLoggedIn()
+      allow create: if notBanned()
         && request.auth.token.email_verified == true
         && request.resource.data.keys().hasOnly(['stars', 'text', 'user', 'date'])
         && request.resource.data.stars is number
@@ -790,8 +833,8 @@ service cloud.firestore {
 
     match /socialProfiles/{userId} {
       allow read: if true;
-      allow create: if isOwner(userId) && noPublicEmail();
-      allow update: if (isOwner(userId) || isAdmin()) && noPublicEmail();
+      allow create: if isOwner(userId) && notBanned() && noPublicEmail();
+      allow update: if ((isOwner(userId) && notBanned()) || isAdmin()) && noPublicEmail();
       allow delete: if isAdmin();
     }
 
@@ -803,7 +846,7 @@ service cloud.firestore {
       allow read: if true;
 
       allow create: if (
-        isLoggedIn()
+        notBanned()
         && request.resource.data.uid == request.auth.uid
         && noPublicEmail()
       ) || (
@@ -816,7 +859,7 @@ service cloud.firestore {
         && noPublicEmail()
       );
 
-      allow update: if isLoggedIn()
+      allow update: if notBanned()
         && (
           resource.data.uid == request.auth.uid
           || isAdmin()
@@ -838,7 +881,7 @@ service cloud.firestore {
       allow read: if true;
 
       allow create: if (
-        isLoggedIn()
+        notBanned()
         && request.resource.data.uid == request.auth.uid
         && noPublicEmail()
       ) || (
@@ -851,7 +894,7 @@ service cloud.firestore {
         && noPublicEmail()
       );
 
-      allow update: if isLoggedIn()
+      allow update: if notBanned()
         && (
           resource.data.uid == request.auth.uid
           || isAdmin()
@@ -872,13 +915,13 @@ service cloud.firestore {
     match /socialFollows/{followId} {
       allow read: if true;
 
-      allow create: if isLoggedIn()
+      allow create: if notBanned()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.followerUid == request.auth.uid
         && request.resource.data.followingUid is string
         && request.resource.data.followingUid != request.auth.uid;
 
-      allow update: if isLoggedIn()
+      allow update: if notBanned()
         && resource.data.uid == request.auth.uid;
 
       allow delete: if isLoggedIn()
@@ -895,7 +938,7 @@ service cloud.firestore {
     match /socialLikes/{likeId} {
       allow read: if true;
 
-      allow create: if isLoggedIn()
+      allow create: if notBanned()
         && request.resource.data.uid == request.auth.uid;
 
       allow delete: if isLoggedIn()
@@ -914,7 +957,7 @@ service cloud.firestore {
     match /socialComments/{commentId} {
       allow read: if true;
 
-      allow create: if isLoggedIn()
+      allow create: if notBanned()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.type in ['post', 'reel']
         && request.resource.data.targetId is string
@@ -923,7 +966,7 @@ service cloud.firestore {
         && request.resource.data.text.size() <= 500
         && noPublicEmail();
 
-      allow update: if isLoggedIn()
+      allow update: if notBanned()
         && resource.data.uid == request.auth.uid
         && noPublicEmail();
 
@@ -1085,7 +1128,7 @@ service cloud.firestore {
           );
       }
 
-      allow create: if isLoggedIn()
+      allow create: if notBanned()
         && request.resource.data.from == request.auth.token.email
         && request.resource.data.to is string
         && request.resource.data.to != request.auth.token.email

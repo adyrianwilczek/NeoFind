@@ -6509,7 +6509,8 @@ async function acceptFriend(docId, fromEmail){
                 await createUserAnnouncement(d.id, {
                     title:"Friend request accepted",
                     body:(acceptedUser?.email || "Someone") + " accepted your friend request.",
-                    type:"friend_accept"
+                    type:"friend_accept",
+                    from:acceptedUser?.email
                 });
             }
         } catch(notifyError) {
@@ -6798,14 +6799,19 @@ async function sendChatMessage(){
                 date: new Date()
             });
         if (typeof trackNeoAdvancementProgress === "function") trackNeoAdvancementProgress("chatMessages");
-        const recipientSnap = await db.collection("users").where("email","==",currentChatFriend).get();
-        for(const d of recipientSnap.docs){
-            await createUserAnnouncement(d.id, {
-                title:"New chat message",
-                body:(chatDisplayName() || auth.currentUser.email) + " sent you a message.",
-                type:"chat_message",
-                from:auth.currentUser.email
-            });
+        // Wiadomość jest już wysłana, więc błąd powiadomienia nie może wyglądać jak jej porażka.
+        try {
+            const recipientSnap = await db.collection("users").where("email","==",currentChatFriend).get();
+            for(const d of recipientSnap.docs){
+                await createUserAnnouncement(d.id, {
+                    title:"New chat message",
+                    body:auth.currentUser.email + " sent you a message.",
+                    type:"chat_message",
+                    from:auth.currentUser.email
+                });
+            }
+        } catch(notifyError) {
+            console.warn("Chat notification failed:", notifyError);
         }
     } catch(e) {
         input.value = text;
