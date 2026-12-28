@@ -7197,6 +7197,19 @@ function switchLang(lang){
    created UI text. Main languages: English, Polish, Spanish.
    ========================================================= */
 const NEOFIND_UI_I18N_FR = {
+    "A helper for parents, not a hard lock. A child who knows the account password can turn it off.":"Une aide pour les parents, pas un verrou absolu. Un enfant qui connaît le mot de passe du compte peut la désactiver.",
+    "4-8 digits":"4 à 8 chiffres",
+    "Confirm":"Confirmer",
+    "Enter Parental Control PIN to disable:":"Saisissez le code PIN du contrôle parental pour le désactiver :",
+    "Enter the password of this NeoFind account:":"Saisissez le mot de passe de ce compte NeoFind :",
+    "This turns protection off. You can then set a new PIN.":"Cela désactive la protection. Vous pourrez ensuite définir un nouveau code PIN.",
+    "Please fill all fields!":"Remplissez tous les champs !",
+    "PIN must have 4 to 8 digits!":"Le code PIN doit comporter de 4 à 8 chiffres !",
+    "Incorrect PIN! Access Denied.":"Code PIN incorrect ! Accès refusé.",
+    "Incorrect password! Access Denied.":"Mot de passe incorrect ! Accès refusé.",
+    "Parental Control is not configured.":"Le contrôle parental n'est pas configuré.",
+    "Parental Control has been disabled.":"Le contrôle parental a été désactivé.",
+    "Parental Control successfully saved to cloud and activated!":"Le contrôle parental a été enregistré et activé !",
     "NeoFind Login":"Connexion à NeoFind",
     "Login":"Connexion",
     "Forgot password?":"Mot de passe oublié ?",
@@ -7402,7 +7415,20 @@ const NEOFIND_UI_I18N = {
     "Disable Protection": ["Disable Protection","Wyłącz ochronę","Desactivar protección"],
     "Forgot PIN?": ["Forgot PIN?","Zapomniałeś PIN-u?","¿Olvidaste el PIN?"],
     "Setup Parental Control": ["Setup Parental Control","Konfiguracja kontroli rodzicielskiej","Configurar control parental"],
-    "Parent's Email (for remote PIN recovery):": ["Parent's Email (for remote PIN recovery):","Email rodzica (do zdalnego odzyskiwania PIN-u):","Correo del padre/madre (para recuperar el PIN):"],
+    "A helper for parents, not a hard lock. A child who knows the account password can turn it off.": ["A helper for parents, not a hard lock. A child who knows the account password can turn it off.","Pomoc dla rodzica, a nie twarda blokada. Dziecko, które zna hasło do konta, może ją wyłączyć.","Una ayuda para los padres, no un bloqueo total. Un niño que conozca la contraseña de la cuenta puede desactivarla."],
+    "4-8 digits": ["4-8 digits","4-8 cyfr","4-8 dígitos"],
+    "Confirm": ["Confirm","Potwierdź","Confirmar"],
+    "Enter Parental Control PIN to disable:": ["Enter Parental Control PIN to disable:","Wpisz PIN kontroli rodzicielskiej, aby ją wyłączyć:","Introduce el PIN del control parental para desactivarlo:"],
+    "Enter the password of this NeoFind account:": ["Enter the password of this NeoFind account:","Wpisz hasło do tego konta NeoFind:","Introduce la contraseña de esta cuenta de NeoFind:"],
+    "This turns protection off. You can then set a new PIN.": ["This turns protection off. You can then set a new PIN.","To wyłączy ochronę. Potem możesz ustawić nowy PIN.","Esto desactiva la protección. Después puedes crear un PIN nuevo."],
+    "Please fill all fields!": ["Please fill all fields!","Wypełnij wszystkie pola!","¡Rellena todos los campos!"],
+    "PIN must have 4 to 8 digits!": ["PIN must have 4 to 8 digits!","PIN musi mieć od 4 do 8 cyfr!","¡El PIN debe tener de 4 a 8 dígitos!"],
+    "Incorrect PIN! Access Denied.": ["Incorrect PIN! Access Denied.","Błędny PIN! Brak dostępu.","¡PIN incorrecto! Acceso denegado."],
+    "Incorrect password! Access Denied.": ["Incorrect password! Access Denied.","Błędne hasło! Brak dostępu.","¡Contraseña incorrecta! Acceso denegado."],
+    "Parental Control is not configured.": ["Parental Control is not configured.","Kontrola rodzicielska nie jest ustawiona.","El control parental no está configurado."],
+    "Parental Control has been disabled.": ["Parental Control has been disabled.","Kontrola rodzicielska została wyłączona.","El control parental se ha desactivado."],
+    "Parental Control successfully saved to cloud and activated!": ["Parental Control successfully saved to cloud and activated!","Kontrola rodzicielska została zapisana i włączona!","¡El control parental se ha guardado y activado!"],
+    "Cancel": ["Cancel","Anuluj","Cancelar","Annuler"],
     "Create Secret PIN Code:": ["Create Secret PIN Code:","Utwórz tajny kod PIN:","Crear código PIN secreto:"],
     "Restrict Usage Hours:": ["Restrict Usage Hours:","Ogranicz godziny korzystania:","Restringir horas de uso:"],
     "From:": ["From:","Od:","Desde:"],
@@ -7436,7 +7462,7 @@ function neofindTranslateText(value) {
     if (!trimmed) return value;
     const entry = NEOFIND_UI_I18N[trimmed];
     if (!entry) return value;
-    const translated = entry[neofindLangIndex()];
+    const translated = entry[neofindLangIndex()] ?? entry[0];
     return raw.replace(trimmed, translated);
 }
 
@@ -9061,7 +9087,8 @@ auth.onAuthStateChanged(async (user) => {
             const doc = await db.collection("users").doc(user.uid).get();
             if (doc.exists && doc.data().parentalControl) {
                 currentUserPCData = doc.data().parentalControl;
-                
+                migrateParentalPin(user.uid).catch(error => console.warn("Parental PIN migration failed:", error));
+
                 // Uruchomienie strażnika czasu, jeśli kontrola jest aktywna
                 if (currentUserPCData.enabled) {
                     checkGlobalTimeLock();
@@ -9121,6 +9148,8 @@ function isTimeLocked() {
 function checkGlobalTimeLock() {
     // Jeśli Firebase jeszcze nie zwrócił danych, nie rób nic i poczekaj na kolejną sekundę
     if (!currentUserPCData) return; 
+    // Ekran blokady już jest. Rysowanie go co sekundę kasowałoby okno wpisywania PIN-u.
+    if (document.getElementById("neoParentalLock")) return;
 
     if (isTimeLocked()) {
         document.documentElement.innerHTML = `
@@ -9136,32 +9165,130 @@ function checkGlobalTimeLock() {
             </style>
         </head>
         <body>
-            <div class="lock-box">
+            <div class="lock-box" id="neoParentalLock">
                 <h1>🔒 Access Restricted</h1>
                 <p>NeoFind is locked by Parental Control during this time period.</p>
                 <p style="font-size: 0.9rem;">Locked from: <b>${currentUserPCData.timeStart}</b> to: <b>${currentUserPCData.timeEnd}</b></p>
                 <button onclick="window.disableParentalControl()">Unlock (Parent Only)</button>
+                <br><button onclick="window.forgotParentalPin()">Forgot PIN?</button>
             </div>
         </body>`;
+        neofindTranslatePage(document.body);
         window.stop();
         throw new Error("Application locked by parental control time range.");
     }
 }
 
-// 5. Główna funkcja wysyłania e-maili przez Firestore (Rozszerzenie Trigger Email)
-async function sendEmailViaFirebase(toEmail, subject, textBody) {
-    try {
-        await db.collection("mail").add({
-            to: toEmail,
-            message: {
-                subject: subject,
-                text: textBody
-            }
-        });
-        console.log(`Email queued in Firestore for: ${toEmail}`);
-    } catch (error) {
-        console.error("Error writing email to Firestore:", error);
+// 5. PIN: w bazie jest tylko skrót z losową solą, nigdy sam PIN.
+// To pomoc dla rodzica, a nie twarde zabezpieczenie: dane leżą na koncie dziecka.
+const PARENTAL_PIN_ITERATIONS = 600000;
+
+function parentalHex(bytes) {
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashParentalPin(pin, saltHex, iterations) {
+    const salt = Uint8Array.from(saltHex.match(/../g), part => parseInt(part, 16));
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(pin)), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
+    return parentalHex(new Uint8Array(bits));
+}
+
+async function createParentalPinHash(pin) {
+    const pinSalt = parentalHex(crypto.getRandomValues(new Uint8Array(16)));
+    return {
+        pinSalt,
+        pinIterations: PARENTAL_PIN_ITERATIONS,
+        pinHash: await hashParentalPin(pin, pinSalt, PARENTAL_PIN_ITERATIONS)
+    };
+}
+
+async function isParentalPinCorrect(pin, settings) {
+    if (settings.pinHash) {
+        return await hashParentalPin(pin, settings.pinSalt, settings.pinIterations) === settings.pinHash;
     }
+    return settings.pin !== undefined && pin === String(settings.pin);
+}
+
+// Zamienia stary, jawny PIN na skrót przy najbliższym wejściu na konto.
+async function migrateParentalPin(uid) {
+    const oldPin = currentUserPCData?.pin;
+    if (oldPin === undefined) return;
+
+    const hashed = await createParentalPinHash(oldPin);
+    const userRef = db.collection("users").doc(uid);
+    const migrated = await db.runTransaction(async transaction => {
+        const current = (await transaction.get(userRef)).data()?.parentalControl;
+        if (!current || current.pin !== oldPin) return false;
+        const changes = { "parentalControl.pin": firebase.firestore.FieldValue.delete() };
+        // Wyłączona ochrona nie potrzebuje PIN-u, więc tylko go usuwamy.
+        if (current.enabled) {
+            for (const key of Object.keys(hashed)) changes["parentalControl." + key] = hashed[key];
+        }
+        transaction.update(userRef, changes);
+        return true;
+    });
+    if (migrated && currentUserPCData?.pin === oldPin) {
+        delete currentUserPCData.pin;
+        if (currentUserPCData.enabled) Object.assign(currentUserPCData, hashed);
+    }
+}
+
+// Własne okno: ukrywa wpisywane znaki i działa też w NeoFind Browser, gdzie prompt() nie jest obsługiwany.
+function askParentalSecret(title, note) {
+    return new Promise(resolve => {
+        document.getElementById("neoParentalDialog")?.remove();
+        const box = document.createElement("form");
+        box.id = "neoParentalDialog";
+        box.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.75);font-family:'Oxanium',sans-serif;";
+        box.innerHTML = `
+            <div role="dialog" aria-modal="true" style="background:#13131a;color:#fff;border:1px solid #3f3f46;border-radius:12px;padding:24px;width:min(360px,88vw);text-align:left;">
+                <label for="neoParentalSecret" style="display:block;font-weight:bold;margin-bottom:8px;"></label>
+                <p style="font-size:.85rem;color:#a1a1aa;margin:0 0 10px;"></p>
+                <input id="neoParentalSecret" type="password" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;background:#1c1c24;border:1px solid #3f3f46;color:#fff;border-radius:6px;">
+                <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">
+                    <button type="button" data-cancel style="background:transparent;color:#fff;border:1px solid #3f3f46;padding:8px 14px;border-radius:6px;cursor:pointer;">Cancel</button>
+                    <button type="submit" style="background:#4da6ff;color:#000;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-weight:bold;">Confirm</button>
+                </div>
+            </div>`;
+        box.querySelector("label").textContent = title;
+        box.querySelector("p").textContent = note || "";
+        const close = value => { box.remove(); resolve(value); };
+        box.addEventListener("submit", event => {
+            event.preventDefault();
+            close(box.querySelector("input").value);
+        });
+        box.addEventListener("keydown", event => { if (event.key === "Escape") close(null); });
+        box.querySelector("[data-cancel]").onclick = () => close(null);
+        neofindTranslatePage(box);
+        document.body.appendChild(box);
+        box.querySelector("input").focus();
+    });
+}
+
+// Ekran blokady usuwa zwykłe okienko komunikatów, więc tam piszemy wprost na nim.
+function parentalAlert(message) {
+    const text = neofindTranslateText(message);
+    const lock = document.getElementById("neoParentalLock");
+    if (!lock) return alert(text);
+
+    let line = document.getElementById("neoParentalMessage");
+    if (!line) {
+        line = document.createElement("p");
+        line.id = "neoParentalMessage";
+        line.setAttribute("role", "alert");
+        line.style.color = "#ef4444";
+        lock.appendChild(line);
+    }
+    line.textContent = text;
+}
+
+// Zastępuje całe pole, żeby nie został w nim stary PIN ani jego skrót.
+function saveParentalControl(uid, settings) {
+    return db.collection("users").doc(uid).set(
+        { parentalControl: settings },
+        { mergeFields: ["parentalControl"] }
+    );
 }
 
 // 6. Zapisywanie ustawień kontroli w Firebase Firestore
@@ -9169,71 +9296,78 @@ window.setupParentalControl = async function() {
     const user = auth.currentUser;
     if (!user) return alert("You must be logged in to configure Parental Control!");
 
-    const email = document.getElementById("pcInputEmail").value.trim();
     const pin = document.getElementById("pcInputPin").value.trim();
     const startTime = document.getElementById("pcTimeStart").value;
     const endTime = document.getElementById("pcTimeEnd").value;
 
-    if (!email || !pin || !startTime || !endTime) return alert("Please fill all fields!");
-    if (pin.length < 4) return alert("PIN must be at least 4 digits!");
+    if (!pin || !startTime || !endTime) return parentalAlert("Please fill all fields!");
+    if (!/^[0-9]{4,8}$/.test(pin)) return parentalAlert("PIN must have 4 to 8 digits!");
 
     try {
-        await db.collection("users").doc(user.uid).set({
-            parentalControl: {
-                enabled: true,
-                parentEmail: email,
-                pin: pin,
-                timeStart: startTime,
-                timeEnd: endTime
-            }
-        }, { merge: true });
+        await saveParentalControl(user.uid, {
+            enabled: true,
+            ...await createParentalPinHash(pin),
+            timeStart: startTime,
+            timeEnd: endTime
+        });
 
-        alert("Parental Control successfully saved to cloud and activated!");
+        parentalAlert("Parental Control successfully saved to cloud and activated!");
         location.reload();
     } catch (error) {
         alert("Firestore error: " + error.message);
     }
 };
 
-// 7. Wyłączanie blokady z weryfikacją chmurową
+// 7. Wyłączanie blokady PIN-em
+async function turnOffParentalControl(uid) {
+    try {
+        await saveParentalControl(uid, { enabled: false });
+        parentalAlert("Parental Control has been disabled.");
+        location.reload();
+    } catch (error) {
+        parentalAlert("Database update failed: " + error.message);
+    }
+}
+
 window.disableParentalControl = async function() {
     const user = auth.currentUser;
     if (!user || !currentUserPCData) return;
 
-    const enteredPin = prompt("Enter Parental Control PIN to disable:");
+    const enteredPin = await askParentalSecret("Enter Parental Control PIN to disable:");
     if (enteredPin === null) return;
 
-    if (enteredPin === currentUserPCData.pin) {
-        try {
-            await db.collection("users").doc(user.uid).set({
-                parentalControl: { enabled: false }
-            }, { merge: true });
-            
-            alert("Parental Control has been disabled.");
-            location.reload();
-        } catch (error) {
-            alert("Database update failed: " + error.message);
-        }
-    } else {
-        alert("Incorrect PIN! Access Denied.");
+    let correct = false;
+    try {
+        correct = await isParentalPinCorrect(enteredPin.trim(), currentUserPCData);
+    } catch (error) {
+        return parentalAlert("PIN check failed: " + error.message);
     }
+    if (!correct) return parentalAlert("Incorrect PIN! Access Denied.");
+    await turnOffParentalControl(user.uid);
 };
 
-// 8. Procedura resetu PIN - wysyłka przez kolekcję Firestore na email rodzica
+// 8. Zapomniany PIN: wyłączenie ochrony po podaniu hasła do konta.
+// PIN-u nie da się odczytać ani wysłać mailem, bo nigdzie nie jest zapisany.
 window.forgotParentalPin = async function() {
-    if (!currentUserPCData || !currentUserPCData.parentEmail) {
-        return alert("Parental Control is not configured.");
+    const user = auth.currentUser;
+    if (!user || !currentUserPCData?.enabled) return parentalAlert("Parental Control is not configured.");
+
+    const password = await askParentalSecret(
+        "Enter the password of this NeoFind account:",
+        "This turns protection off. You can then set a new PIN."
+    );
+    if (!password) return;
+
+    try {
+        await user.reauthenticateWithCredential(
+            firebase.auth.EmailAuthProvider.credential(user.email, password)
+        );
+    } catch (error) {
+        return error?.code === "auth/too-many-requests" || error?.code === "auth/network-request-failed"
+            ? parentalAlert(error.message)
+            : parentalAlert("Incorrect password! Access Denied.");
     }
-
-    const parentEmail = currentUserPCData.parentEmail;
-
-    if (confirm(`Send PIN recovery instructions to registered parent email: ${parentEmail}?`)) {
-        const emailSubject = "NeoFind - Parental Control PIN Recovery";
-        const emailBody = `Hello!\n\nYou have requested a PIN recovery for NeoFind Parental Control.\nYour secret PIN code is: ${currentUserPCData.pin}\n\nKeep this code safe from your children.`;
-
-        await sendEmailViaFirebase(parentEmail, emailSubject, emailBody);
-        alert("Recovery request sent! Check your parent inbox shortly.");
-    }
+    await turnOffParentalControl(user.uid);
 };
 
 // 9. Funkcja generująca interfejs graficzny panelu kontroli
@@ -9251,6 +9385,7 @@ function renderParentalControlUI() {
             <h3 style="margin-top:0; color: #4da6ff;">🛡️ Parental Control Settings</h3>
             <p style="color: #22c55e; font-weight: bold;">✓ Protection is currently ACTIVE in the Cloud.</p>
             <p style="font-size: 0.9rem; color: #a1a1aa;">SafeSearch active. App blocked between ${currentUserPCData.timeStart} and ${currentUserPCData.timeEnd}.</p>
+            <p style="font-size: 0.8rem; color: #a1a1aa;">A helper for parents, not a hard lock. A child who knows the account password can turn it off.</p>
             <button onclick="window.disableParentalControl()" style="background: #ef4444; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-family: inherit;">Disable Protection</button>
             <button onclick="window.forgotParentalPin()" style="background: transparent; color: #4da6ff; border: none; text-decoration: underline; cursor: pointer; margin-left: 10px; font-family: inherit;">Forgot PIN?</button>
         `;
@@ -9258,11 +9393,10 @@ function renderParentalControlUI() {
         container.innerHTML = `
             <h3 style="margin-top:0; color: #4da6ff;">🛡️ Setup Parental Control</h3>
             <div style="display: flex; flex-direction: column; gap: 10px; max-width: 350px;">
-                <label style="font-size: 0.9rem;">Parent's Email (for remote PIN recovery):</label>
-                <input type="email" id="pcInputEmail" placeholder="parent@email.com" style="padding: 8px; background: #1c1c24; border: 1px solid #3f3f46; color: white; border-radius: 6px; font-family: inherit;">
-                
+                <p style="font-size: 0.8rem; color: #a1a1aa;">A helper for parents, not a hard lock. A child who knows the account password can turn it off.</p>
+
                 <label style="font-size: 0.9rem;">Create Secret PIN Code:</label>
-                <input type="password" id="pcInputPin" placeholder="4+ digits" maxlength="8" style="padding: 8px; background: #1c1c24; border: 1px solid #3f3f46; color: white; border-radius: 6px; font-family: inherit;">
+                <input type="password" id="pcInputPin" placeholder="4-8 digits" inputmode="numeric" autocomplete="new-password" maxlength="8" style="padding: 8px; background: #1c1c24; border: 1px solid #3f3f46; color: white; border-radius: 6px; font-family: inherit;">
                 
                 <label style="font-size: 0.9rem;">Restrict Usage Hours:</label>
                 <div style="display: flex; gap: 10px; align-items: center;">
