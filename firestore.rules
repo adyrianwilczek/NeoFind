@@ -132,10 +132,22 @@ service cloud.firestore {
         );
 
       allow create: if isLoggedIn()
-        && request.resource.data.from == request.auth.token.email;
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['from', 'to', 'status', 'date'])
+        && request.resource.data.from == request.auth.token.email
+        && request.resource.data.to is string
+        && request.resource.data.to != request.auth.token.email
+        && request.resource.data.status == 'pending'
+        && (
+          reqId == request.resource.data.from.lower() + '__' + request.resource.data.to.lower()
+          || reqId == request.resource.data.to.lower() + '__' + request.resource.data.from.lower()
+        );
 
       allow update: if isLoggedIn()
-        && resource.data.to == request.auth.token.email;
+        && resource.data.to == request.auth.token.email
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
 
       allow delete: if isAdmin()
         || (
@@ -231,7 +243,16 @@ service cloud.firestore {
        ========================================================= */
 
     match /ratings/{doc} {
-      allow read, create: if isLoggedIn();
+      allow read: if isLoggedIn();
+      allow create: if isLoggedIn()
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['stars', 'text', 'user', 'date'])
+        && request.resource.data.stars is number
+        && request.resource.data.stars >= 1
+        && request.resource.data.stars <= 5
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 2000
+        && request.resource.data.user == request.auth.token.email;
       allow delete: if isAdmin();
     }
 

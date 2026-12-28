@@ -6195,15 +6195,21 @@ async function loadRatings(){
 
     snapshot.forEach(doc => {
         const r = doc.data();
-        all.push(r.stars);
+        // Dane z bazy pokazujemy tylko jako tekst, a błędne oceny pomijamy.
+        const stars = r.stars;
+        if (typeof stars !== "number" || !(stars >= 1 && stars <= 5)) return;
+        all.push(stars);
 
-        box.innerHTML += `
-            <div class="result">
-                <b>${escapeHtml(r.user || "")}</b><br>
-                ⭐ ${r.stars}/5<br>
-                ${escapeHtml(r.text || "")}
-            </div>
-        `;
+        const card = document.createElement("div");
+        card.className = "result";
+        const author = document.createElement("b");
+        author.textContent = String(r.user || "");
+        card.append(
+            author, document.createElement("br"),
+            "⭐ " + stars + "/5", document.createElement("br"),
+            String(r.text || "")
+        );
+        box.appendChild(card);
     });
 
     if(all.length){
@@ -6337,9 +6343,15 @@ async function loadChatContacts() {
             box.innerHTML = "<div style='opacity:0.4;font-size:12px;padding:8px'>Brak znajomych</div>";
             return;
         }
-        box.innerHTML = friends.map(email => `
-            <div class="chat-contact-item${currentChatFriend===email?' active':''}" onclick="openChat('${email}')">${email.split('@')[0]}</div>
-        `).join("");
+        box.innerHTML = "";
+        friends.forEach(friend => {
+            const email = String(friend || "");
+            const item = document.createElement("div");
+            item.className = "chat-contact-item" + (currentChatFriend === email ? " active" : "");
+            item.textContent = email.split("@")[0];
+            item.addEventListener("click", () => openChat(email));
+            box.appendChild(item);
+        });
     } catch(e) {
         box.innerHTML = "<div style='color:red;font-size:12px;padding:8px'>Błąd</div>";
     }
@@ -6401,17 +6413,25 @@ async function sendFriendRequest(){
         status.innerText = "✅ Request sent to " + targetEmail;
         document.getElementById("friendEmailInput").value = "";
         // The recipient gets a persistent friend-request announcement.
-        const targetSnap = await db.collection("users").where("email","==",targetEmail).get();
-        for(const d of targetSnap.docs){
-            await createUserAnnouncement(d.id, {
-                title:"New friend request",
-                body:(user.email || "Someone") + " sent you a friend request.",
-                type:"friend_request",
-                from:user.email
-            });
+        // Zaproszenie jest już zapisane, więc błąd powiadomienia nie może wyglądać jak jego porażka.
+        try {
+            const targetSnap = await db.collection("users").where("email","==",targetEmail).get();
+            for(const d of targetSnap.docs){
+                await createUserAnnouncement(d.id, {
+                    title:"New friend request",
+                    body:(user.email || "Someone") + " sent you a friend request.",
+                    type:"friend_request",
+                    from:user.email
+                });
+            }
+        } catch(notifyError) {
+            console.warn("Friend request notification failed:", notifyError);
         }
     } catch(e) {
-        status.innerText = "❌ Error: " + e.message;
+        // Istniejącego zaproszenia nie można nadpisać.
+        status.innerText = e.code === "permission-denied"
+            ? "❌ An invitation between you may already exist. Check your requests and friends list."
+            : "❌ Error: " + e.message;
     }
 }
 
@@ -6450,15 +6470,22 @@ async function loadFriendRequests(){
             return typeof key === "string" ? key : undefined;
         }
     });
-            box.innerHTML += `
-                <div class="friend-item">
-                    <span>${req.from}</span>
-                    <div>
-                        <button onclick="acceptFriend('${doc.id}', '${req.from}')">${t.accept}</button>
-                        <button onclick="declineFriend('${doc.id}')">${t.decline}</button>
-                    </div>
-                </div>
-            `;
+            // ID dokumentu i e-mail wybiera nadawca, więc nie mogą trafić do HTML ani onclick.
+            const fromEmail = String(req.from || "");
+            const item = document.createElement("div");
+            item.className = "friend-item";
+            const label = document.createElement("span");
+            label.textContent = fromEmail;
+            const actions = document.createElement("div");
+            const accept = document.createElement("button");
+            accept.textContent = t.accept;
+            accept.addEventListener("click", () => acceptFriend(doc.id, fromEmail));
+            const decline = document.createElement("button");
+            decline.textContent = t.decline;
+            decline.addEventListener("click", () => declineFriend(doc.id));
+            actions.append(accept, " ", decline);
+            item.append(label, actions);
+            box.appendChild(item);
         });
     } catch(e) {
         box.innerHTML = "<p style='color:red'>Error loading requests</p>";
@@ -6470,14 +6497,18 @@ async function acceptFriend(docId, fromEmail){
         await db.collection("friendRequests").doc(docId).update({ status: "accepted" });
         const acceptedUser = auth.currentUser;
         unlockNeoAdvancement("helloMyFriend");
-        const fromSnap = await db.collection("users").where("email","==",fromEmail).get();
-        for(const d of fromSnap.docs){
-            unlockNeoAdvancementForUser(d.id, "helloMyFriend", true);
-            await createUserAnnouncement(d.id, {
-                title:"Friend request accepted",
-                body:(acceptedUser?.email || "Someone") + " accepted your friend request.",
-                type:"friend_accept"
-            });
+        try {
+            const fromSnap = await db.collection("users").where("email","==",fromEmail).get();
+            for(const d of fromSnap.docs){
+                unlockNeoAdvancementForUser(d.id, "helloMyFriend", true);
+                await createUserAnnouncement(d.id, {
+                    title:"Friend request accepted",
+                    body:(acceptedUser?.email || "Someone") + " accepted your friend request.",
+                    type:"friend_accept"
+                });
+            }
+        } catch(notifyError) {
+            console.warn("Friend accept notification failed:", notifyError);
         }
         document.getElementById("friendStatus").innerText = "✅ " + fromEmail + " is now your friend!";
         loadFriendRequests();
@@ -6521,12 +6552,19 @@ async function loadFriends(){
             return;
         }
 
-        box.innerHTML = friends.map(email => `
-            <div class="friend-item">
-                <span>${email}</span>
-                <button onclick="openChat('${email}')">${translations[currentLang].chatBtnLabel}</button>
-            </div>
-        `).join("");
+        box.innerHTML = "";
+        friends.forEach(friend => {
+            const email = String(friend || "");
+            const item = document.createElement("div");
+            item.className = "friend-item";
+            const label = document.createElement("span");
+            label.textContent = email;
+            const chat = document.createElement("button");
+            chat.textContent = translations[currentLang].chatBtnLabel;
+            chat.addEventListener("click", () => openChat(email));
+            item.append(label, chat);
+            box.appendChild(item);
+        });
     } catch(e) {
         box.innerHTML = "<p style='color:red'>Error loading friends</p>";
     }
