@@ -5189,6 +5189,9 @@ function isPremiumActive() {
 /* =========================
    NEOFIND NEW-DEVICE APPROVAL
    ========================= */
+// Wyłączone: reguły wymagają claimu deviceId, którego nie nadaje żaden backend,
+// więc nowe urządzenie nigdy nie mogło zostać zatwierdzone. Włączyć dopiero z backendem.
+const NEO_DEVICE_APPROVAL_ENABLED = false;
 let neoDeviceApprovalUnsubscribe = null;
 let neoDeviceApprovalPromptUnsubscribe = null;
 let neoDeviceApprovalPendingResolve = null;
@@ -5233,6 +5236,7 @@ function neoRenderConnectedDevicesMessage(message, isError = false) {
 }
 
 async function renderConnectedDevices() {
+    if (!NEO_DEVICE_APPROVAL_ENABLED) return;
     const list = document.getElementById("neoConnectedDevicesList");
     if (!list) return;
     list.replaceChildren();
@@ -5497,6 +5501,7 @@ function neoCancelDeviceApproval() {
 }
 
 async function neoCheckDeviceApproval(user) {
+    if (!NEO_DEVICE_APPROVAL_ENABLED) return true;
     neoEnsureDeviceApprovalUI();
     const deviceId = neoGetDeviceId();
     const userRef = db.collection("users").doc(user.uid);
