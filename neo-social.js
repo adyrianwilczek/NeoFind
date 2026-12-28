@@ -1169,7 +1169,8 @@
        ========================================================= */
 
     async function getDocs(
-        collectionName
+        collectionName,
+        approvedOnly = false
     ) {
         const db =
             firebaseDB();
@@ -1179,11 +1180,21 @@
         }
 
         try {
+            let query =
+                db.collection(
+                    collectionName
+                );
+
+            if (approvedOnly) {
+                query = query.where(
+                    "moderationStatus",
+                    "==",
+                    "approved"
+                );
+            }
+
             const result =
-                await db
-                    .collection(
-                        collectionName
-                    )
+                await query
                     .limit(300)
                     .get();
 
@@ -1692,7 +1703,7 @@
         main
     ) {
         const posts =
-            (await getDocs(NS.posts)).filter(post => post.moderationStatus !== "pending" && post.moderationStatus !== "removed");
+            (await getDocs(NS.posts, true)).filter(post => post.moderationStatus === "approved");
 
         main.innerHTML = `
             <div class="ns-feed">
@@ -2717,7 +2728,7 @@
         main
     ) {
         const reels =
-            (await getDocs(NS.reels)).filter(reel => reel.moderationStatus !== "pending" && reel.moderationStatus !== "removed");
+            (await getDocs(NS.reels, true)).filter(reel => reel.moderationStatus === "approved");
 
         main.innerHTML = `
             <section
@@ -3733,12 +3744,15 @@
                     comments:
                         0,
 
+                    moderationStatus:
+                        "pending",
+
                     createdAt:
                         serverTimestamp()
                 });
 
             toast(
-                "Post published."
+                "Post submitted for moderation."
             );
 
             await render(
@@ -3928,12 +3942,15 @@
                     comments:
                         0,
 
+                    moderationStatus:
+                        "pending",
+
                     createdAt:
                         serverTimestamp()
                 });
 
             toast(
-                "Reel published."
+                "Reel submitted for moderation."
             );
 
             await render(
@@ -4998,8 +5015,12 @@
         }
 
         try {
-            const result =
-                await db
+            const canViewAllStatuses =
+                uid === currentUser()?.uid ||
+                isAdmin();
+
+            let query =
+                db
                     .collection(
                         NS.posts
                     )
@@ -5007,7 +5028,18 @@
                         "uid",
                         "==",
                         uid
-                    )
+                    );
+
+            if (!canViewAllStatuses) {
+                query = query.where(
+                    "moderationStatus",
+                    "==",
+                    "approved"
+                );
+            }
+
+            const result =
+                await query
                     .limit(100)
                     .get();
 
@@ -5018,12 +5050,8 @@
                     ...doc.data()
                 }))
                 .filter(post =>
-                    uid === currentUser()?.uid ||
-                    isAdmin() ||
-                    (
-                        post.moderationStatus !== "pending" &&
-                        post.moderationStatus !== "removed"
-                    )
+                    canViewAllStatuses ||
+                    post.moderationStatus === "approved"
                 )
                 .sort(
                     (a, b) =>

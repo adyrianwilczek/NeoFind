@@ -319,14 +319,21 @@ service cloud.firestore {
     }
 
     match /redeemClaims/{claimId} {
-      allow read: if isAdmin()
+      // resource == null: strona musi móc sprawdzić, że kod nie był jeszcze użyty.
+      allow get: if isAdmin()
+        || (isLoggedIn() && (resource == null || resource.data.uid == request.auth.uid));
+      allow list: if isAdmin()
         || (isLoggedIn() && resource.data.uid == request.auth.uid);
 
       allow create: if isLoggedIn()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.codeId is string
         && request.resource.data.scope in ['global', 'user']
+        && request.resource.data.keys().hasOnly(['codeId', 'uid', 'scope', 'redeemedAt'])
         && request.resource.data.redeemedAt == request.time
+        // Kod zużywa się tylko razem z odebraniem nagrody (patrz isRedeemReward).
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastRedeemCode == request.resource.data.codeId
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastRedeemAt == request.time
         && (
           (
             request.resource.data.scope == 'global'
@@ -517,7 +524,12 @@ service cloud.firestore {
           && (
             premiumDays == 0
             ? request.resource.data.get('premiumUntil', 0) == resource.data.get('premiumUntil', 0)
-            : request.resource.data.premiumUntil == premiumBase + premiumDays * 86400000
+            // Datę liczy zegar przeglądarki, stąd 10 minut tolerancji.
+            : (
+              request.resource.data.premiumUntil is int
+              && request.resource.data.premiumUntil > resource.data.get('premiumUntil', 0)
+              && request.resource.data.premiumUntil <= premiumBase + premiumDays * 86400000 + 600000
+            )
           )
           && !exists(claimRef)
           && getAfter(claimRef).data.uid == request.auth.uid
@@ -684,15 +696,19 @@ service cloud.firestore {
           )
           && (
             !changedKeys().hasAny(economyKeys())
-            || isVisitStreak()
-            || isStartBalance()
-            || isDailyChest()
-            || isMissionReward()
-            || isRedeemReward()
-            || isChestPurchase()
-            || isChestOpen()
-            || isOwnerChestGrant()
-            || isPremiumPurchase()
+            // Kod sprawdzamy osobno: razem z resztą przekracza limit 1000 wyrażeń.
+            || (changedKeys().hasAny(['lastRedeemAt'])
+              ? isRedeemReward()
+              : (
+                isVisitStreak()
+                || isStartBalance()
+                || isDailyChest()
+                || isMissionReward()
+                || isChestPurchase()
+                || isChestOpen()
+                || isOwnerChestGrant()
+                || isPremiumPurchase()
+              ))
           )
         );
 
@@ -769,21 +785,9 @@ service cloud.firestore {
        MAIL
        ========================================================= */
 
+    // Strona nie wysyła już maili przez bazę. Kolejkę może zapełniać tylko backend.
     match /mail/{mailId} {
-      allow create: if isLoggedIn()
-        && request.resource.data.keys().hasOnly(['to', 'message'])
-        && request.resource.data.to is string
-        && (
-          request.resource.data.to == request.auth.token.email
-          || request.resource.data.to == get(
-            /databases/$(database)/documents/users/$(request.auth.uid)
-          ).data.get('parentalControl', {}).get('parentEmail', '')
-        )
-        && request.resource.data.message.keys().hasOnly(['subject', 'text'])
-        && request.resource.data.message.subject is string
-        && request.resource.data.message.subject.size() <= 200
-        && request.resource.data.message.text is string
-        && request.resource.data.message.text.size() <= 2000;
+      allow read, write: if false;
     }
 
     /* =========================================================
@@ -848,6 +852,13 @@ service cloud.firestore {
     function honestVerified() {
       return request.resource.data.get('verified', false) == false
         || get(socialProfile(request.auth.uid)).data.get('verified', false) == true;
+    }
+
+    // Public reads require approval; authors and admins retain moderation access.
+    function canReadSocialContent() {
+      return resource.data.get('moderationStatus', '') == 'approved'
+        || isAdmin()
+        || (isLoggedIn() && resource.data.get('uid', '') == request.auth.uid);
     }
 
     function minusOne(value) {
@@ -947,17 +958,18 @@ service cloud.firestore {
        ========================================================= */
 
     match /socialPosts/{postId} {
-      allow read: if true;
+      allow read: if canReadSocialContent();
 
       allow create: if (
         canPublish()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly([
           'uid', 'username', 'handle', 'avatar', 'verified', 'text', 'imageUrl',
-          'likes', 'comments', 'createdAt'
+          'likes', 'comments', 'createdAt', 'moderationStatus'
         ])
         && request.resource.data.get('likes', 0) == 0
         && request.resource.data.get('comments', 0) == 0
+        && request.resource.data.moderationStatus == 'pending'
         && honestVerified()
         && noPublicEmail()
       ) || (
@@ -994,17 +1006,18 @@ service cloud.firestore {
        ========================================================= */
 
     match /socialReels/{reelId} {
-      allow read: if true;
+      allow read: if canReadSocialContent();
 
       allow create: if (
         canPublish()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly([
           'uid', 'username', 'handle', 'avatar', 'verified', 'videoUrl', 'caption', 'publicId',
-          'likes', 'comments', 'createdAt'
+          'likes', 'comments', 'createdAt', 'moderationStatus'
         ])
         && request.resource.data.get('likes', 0) == 0
         && request.resource.data.get('comments', 0) == 0
+        && request.resource.data.moderationStatus == 'pending'
         && honestVerified()
         && noPublicEmail()
       ) || (
@@ -1474,140 +1487,16 @@ service cloud.firestore {
   }
 }
 
-/* =========================================================
-   NEOFIND SHOP TICKETS & GIFT CODES
-   ========================================================= */
+    // XP records are written by the backend Admin SDK, never by clients.
+    match /users/{userId}/xpEvents/{eventId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if false;
+    }
 
-match /redeemCodes/{codeId} {
-  allow get: if request.auth != null;
-  allow list: if isAdmin();
-  allow create, update, delete: if isAdmin();
-}
-
-match /redeemClaims/{claimId} {
-  allow read: if isAdmin()
-    || (
-      request.auth != null
-      && resource.data.uid == request.auth.uid
-    );
-
-  allow create: if request.auth != null
-    && request.resource.data.uid == request.auth.uid
-    && request.resource.data.codeId is string
-    && request.resource.data.scope in ['global', 'user']
-    && request.resource.data.redeemedAt == request.time
-    && (
-      (
-        request.resource.data.scope == 'global'
-        && claimId == request.resource.data.codeId
-        && get(
-          /databases/$(database)/documents/redeemCodes/$(request.resource.data.codeId)
-        ).data.scope == 'global'
-      )
-      ||
-      (
-        request.resource.data.scope == 'user'
-        && claimId == request.resource.data.codeId + '_' + request.auth.uid
-        && get(
-          /databases/$(database)/documents/redeemCodes/$(request.resource.data.codeId)
-        ).data.scope == 'user'
-      )
-    );
-
-  allow update, delete: if isAdmin();
-}
-
-match /xpEvents/{eventId} {
-  allow read: if isOwner(userId) || isAdmin();
-
-  allow create: if isOwner(userId)
-    && request.resource.data.keys().hasOnly([
-      'event',
-      'points',
-      'createdAt'
-    ])
-    && request.resource.data.event is string
-    && request.resource.data.points == xpPointsFor(request.resource.data.event)
-    && request.resource.data.points >= 1
-    && request.resource.data.createdAt == request.time
-    && getAfter(
-      /databases/$(database)/documents/users/$(userId)
-    ).data.xpLastEventId == eventId;
-
-  allow update, delete: if false;
-}
-
-match /xpDaily/{dayId} {
-  allow read: if isOwner(userId) || isAdmin();
-  allow write: if false;
-}
-
-
-function xpPointsFor(event) {
-  return event == 'browser_new_domain' ? 2
-    : event == 'browser_daily_open' ? 5
-    : event == 'browser_install_extension' ? 3
-    : event == 'browser_slot_spin' ? 2
-    : event == 'browser_chest_normal' ? 10
-    : event == 'browser_chest_rare' ? 25
-    : event == 'browser_chest_epic' ? 50
-    : event == 'browser_chest_neofind' ? 100
-    : event == 'browser_premium_purchase' ? 5000
-    : event == 'browser_bookmark_add' ? 2
-    : event == 'browser_theme_create' ? 15
-    : event == 'browser_wallpaper_change' ? 2
-    : event == 'browser_translator_use' ? 2
-    : event == 'browser_calculator_use' ? 1
-    : event == 'browser_new_tab' ? 1
-    : event == 'browser_picture_in_picture' ? 3
-    : event == 'browser_first_sync' ? 25
-    : event == 'browser_update' ? 5
-    : event == 'arcade_play' ? 3
-    : event == 'arcade_first_game' ? 10
-    : event == 'report_submit' ? 2
-    : event == 'rating_submit' ? 10
-    : event == 'friend_add' ? 5
-    : event == 'message_send' ? 1
-    : event == 'web_theme_create' ? 15
-    : event == 'daily_mission_complete' ? 10
-    : event == 'weekly_mission_complete' ? 50
-    : event == 'neoai_first_open' ? 25
-    : 0;
-}
-
-function isXpProgressUpdate() {
-  let eventId = request.resource.data.get('xpLastEventId', '');
-  let eventPath = /databases/$(database)/documents/users/$(userId)/xpEvents/$(eventId);
-  let event = getAfter(eventPath).data;
-  let gained = request.resource.data.totalXp - resource.data.get('totalXp', 0);
-
-  return isOwner(userId)
-    && changedKeys().hasOnly([
-      'totalXp',
-      'level',
-      'levelXp',
-      'levelNextXp',
-      'levelRank',
-      'xpLastEventId',
-      'xpUpdatedAt'
-    ])
-    && eventId is string
-    && eventId.size() > 0
-    && existsAfter(eventPath)
-    && event.points == gained
-    && event.points == xpPointsFor(event.event)
-    && request.resource.data.totalXp is int
-    && gained >= 1
-    && gained <= 5000
-    && request.resource.data.level is int
-    && request.resource.data.level >= 0
-    && request.resource.data.levelXp is int
-    && request.resource.data.levelXp >= 0
-    && request.resource.data.levelNextXp is int
-    && request.resource.data.levelNextXp > 0
-    && request.resource.data.levelRank is string
-    && request.resource.data.xpUpdatedAt == request.time;
-}
+    match /users/{userId}/xpDaily/{dayId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if false;
+    }
 
 // CUSTOM SHOPS
 match /customShops/{shopId} {
