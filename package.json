@@ -1,8 +1,12 @@
 {
   "name": "neofind-workspace",
   "private": true,
+  "engines": {
+    "node": ">=24.12.0"
+  },
   "scripts": {
     "test:firestore": "firebase emulators:exec --only firestore --project demo-neofind-tests --config firebase.test.json \"node --test --test-concurrency=1 tests/firestore.rules.test.cjs\"",
+    "test:database": "node --test --test-concurrency=1 tests/database.test.cjs",
     "test:social-source": "node --test --test-concurrency=1 tests/neo-social.source.test.cjs",
     "test:social": "npm run test:social-source && npm run test:firestore"
   },

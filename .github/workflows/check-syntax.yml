@@ -36,7 +36,7 @@ jobs:
             }
           }
 
-          const htmlFiles = ["index.html", "app/index.html", "credits.html"].filter(f => fs.existsSync(f));
+          const htmlFiles = ["index.html", "app/index.html", "awards.html", "credits.html", "desktop/ui.html", "desktop/newtab.html"].filter(f => fs.existsSync(f));
           for (const file of htmlFiles) {
             const html = fs.readFileSync(file, "utf8");
             const re = /<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g;

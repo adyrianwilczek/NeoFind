@@ -1263,7 +1263,7 @@
                 user?.displayName ||
                 "NeoUser",
             handle:
-                "user",
+                socialHandleChangesUnavailable() ? "" : "user",
             avatar:
                 user?.photoURL ||
                 defaultAvatar(),
@@ -1331,8 +1331,7 @@
                     username:
                         user.displayName ||
                         "NeoUser",
-                    handle:
-                        baseHandle,
+                    ...(socialHandleChangesUnavailable() ? {} : { handle: baseHandle }),
                     avatar:
                         user.photoURL ||
                         defaultAvatar(),
@@ -3500,9 +3499,28 @@
        CREATE
        ========================================================= */
 
+    function socialHandleChangesUnavailable() {
+        return !window.NeoFindFeatures || window.NeoFindFeatures.isDisabled("socialHandles");
+    }
+
+    function socialHandleUnavailableMessage() {
+        return window.NeoFindFeatures?.message("socialHandles") ||
+            "Handle changes are temporarily unavailable while unique handle reservation is moved to a trusted backend.";
+    }
+
+    function reelsPublishingUnavailable() {
+        return !window.NeoFindFeatures || window.NeoFindFeatures.isDisabled("reels");
+    }
+
+    function reelsUnavailableMessage() {
+        return window.NeoFindFeatures?.message("reels") ||
+            "Reel publishing is temporarily unavailable while secure upload and moderation are updated.";
+    }
+
     async function renderCreate(
         main
     ) {
+        const reelsDisabled = reelsPublishingUnavailable();
         const user =
             currentUser();
 
@@ -3601,25 +3619,30 @@
                         New reel
                     </h3>
 
+                    <p class="ns-muted">${reelsDisabled ? esc(reelsUnavailableMessage()) : ""}</p>
+
                     <input
                         id="ns-reel-file"
                         type="file"
                         class="ns-input"
                         accept="video/*"
+                        ${reelsDisabled ? "disabled" : ""}
                     >
 
                     <textarea
                         id="ns-reel-caption"
                         class="ns-textarea"
                         style="margin-top:10px"
-                        placeholder="Reel description">
+                        placeholder="Reel description"
+                        ${reelsDisabled ? "disabled" : ""}>
                     </textarea>
 
                     <button
                         id="ns-publish-reel"
                         class="ns-button primary"
-                        style="margin-top:10px">
-                        Publish reel
+                        style="margin-top:10px"
+                        ${reelsDisabled ? "disabled" : ""}>
+                        Publish reel${reelsDisabled ? " (temporarily unavailable)" : ""}
                     </button>
 
                 </div>
@@ -3777,6 +3800,11 @@
     }
 
     async function publishReel() {
+        if (reelsPublishingUnavailable()) {
+            toast(reelsUnavailableMessage());
+            return;
+        }
+
         const user =
             currentUser();
 
@@ -4166,15 +4194,16 @@
                         class="ns-input"
                         value="${esc(
                             profile.handle ||
-                            "user"
+                            ""
                         )}"
                         maxlength="25"
+                        ${socialHandleChangesUnavailable() ? "disabled" : ""}
                     >
 
                     <small
                         class="ns-muted">
 
-                        Letters, numbers and underscores only.
+                        ${socialHandleChangesUnavailable() ? esc(socialHandleUnavailableMessage()) : "Letters, numbers and underscores only."}
 
                     </small>
 
@@ -4426,7 +4455,7 @@
             return;
         }
 
-        if (!handle) {
+        if (!handle && !socialHandleChangesUnavailable()) {
             toast(
                 "Handle is required."
             );
@@ -4434,6 +4463,7 @@
         }
 
         if (
+            handle &&
             !/^[a-z0-9_]+$/i.test(
                 handle
             )
@@ -4506,17 +4536,19 @@
                 await getProfile(
                     user.uid
                 );
+            const handleChanged =
+                handle !== safeHandle(currentProfile.handle);
+
+            if (handleChanged && socialHandleChangesUnavailable()) {
+                toast(socialHandleUnavailableMessage());
+                return;
+            }
 
             /*
              * Handle uniqueness.
              */
 
-            if (
-                handle !==
-                safeHandle(
-                    currentProfile.handle
-                )
-            ) {
+            if (handleChanged) {
 
                 const handleQuery =
                     await db
@@ -4597,8 +4629,7 @@
                     username:
                         username,
 
-                    handle:
-                        handle,
+                    ...(socialHandleChangesUnavailable() ? {} : { handle }),
 
                     bio:
                         bio,
@@ -5416,24 +5447,6 @@
         "Podzielcie się pomysłami na kreatywne budowle."
     ];
 
-    const DEMO_REEL_CAPTIONS = [
-        "Szybki pokaz mojej nowej budowli!",
-        "Ten widok w Minecraft jest niesamowity.",
-        "Mały timelapse z dzisiejszego projektu.",
-        "Przed i po: porządek na biurku.",
-        "Kiedy wreszcie działa kod po godzinie debugowania.",
-        "Nowy pomysł na bazę. Część pierwsza.",
-        "Kilka sekund z mojej ulubionej gry.",
-        "Testuję nietypowy pomysł na mapę.",
-        "Mały gamingowy moment dnia.",
-        "Proces tworzenia ikony w kilku krokach.",
-        "Zobaczcie ten zachód słońca w grze.",
-        "Krótki poradnik: organizacja projektu.",
-        "Moja kolekcja w kilku ujęciach.",
-        "Budowa średniowiecznego rynku, etap drugi.",
-        "Dzisiaj kreatywność wygrała z planem."
-    ];
-
     const DEMO_PENDING_TEXTS = [
         ["spam","SUPER OFERTA!!! Kliknij podejrzany link i odbierz darmowe nagrody!!!"],
         ["harassment","Nikt nie chce oglądać twoich postów. Przestań tu publikować."],
@@ -5464,7 +5477,7 @@
         const marker = db.collection(NS.moderation).doc("demo_seed_v1");
         const markerSnap = await marker.get();
         if (markerSnap.exists) { toast("Demo data has already been created."); return; }
-        if (!confirm("Create 150 demo posts and 150 demo reels? Inappropriate examples will go only to the admin moderation queue.")) return;
+        if (!confirm("Create 150 demo posts? Inappropriate examples will go only to the admin moderation queue.")) return;
 
         try {
             const batch = db.batch();
@@ -5482,23 +5495,9 @@
                 };
                 batch.set(db.collection(NS.posts).doc("demo_post_" + String(i + 1).padStart(3,"0")), post);
             }
-            for (let i = 0; i < 150; i++) {
-                const author = demoAuthor(i + 7);
-                const pending = i < 15;
-                const reel = {
-                    ...author, caption: pending ? DEMO_PENDING_TEXTS[i][1] : "[DEMO ROLKA] " + DEMO_REEL_CAPTIONS[i % DEMO_REEL_CAPTIONS.length] + (i >= DEMO_REEL_CAPTIONS.length ? " (wariant " + (i + 1) + ")" : ""),
-                    likes: (i * 29 + 41) % 920, comments: (i * 11 + 5) % 73,
-                    createdAt: new Date(now - i * 2700000),
-                    demoContent: true,
-                    moderationStatus: pending ? "pending" : "approved",
-                    moderationCategory: pending ? DEMO_PENDING_TEXTS[i][0] : null,
-                    videoUrl: ""
-                };
-                batch.set(db.collection(NS.reels).doc("demo_reel_" + String(i + 1).padStart(3,"0")), reel);
-            }
-            batch.set(marker, { key: DEMO_SEED_MARKER, createdAt: serverTimestamp(), posts: 150, reels: 150, pendingPosts: 15, pendingReels: 15 });
+            batch.set(marker, { key: DEMO_SEED_MARKER, createdAt: serverTimestamp(), posts: 150, reels: 0, pendingPosts: 15, pendingReels: 0 });
             await batch.commit();
-            toast("Created 300 demo items. 30 are waiting in moderation.");
+            toast("Created 150 demo posts. 15 are waiting in moderation.");
             await render("admin");
         } catch (error) {
             console.error("NeoSocial demo seed failed:", error);
@@ -5715,8 +5714,8 @@
                 ${isOwner() ? `
                 <div class="ns-card">
                     <h3>Demo content generator</h3>
-                    <p class="ns-muted">Creates 150 sample posts and 150 sample reels with fictional accounts and simulated engagement. Inappropriate examples are kept private in the moderation queue.</p>
-                    <button class="ns-button primary" id="ns-seed-demo">Generate 300 demo items</button>
+                    <p class="ns-muted">Creates 150 sample posts with fictional accounts and simulated engagement. Inappropriate examples are kept private in the moderation queue. Reel publishing is temporarily unavailable.</p>
+                    <button class="ns-button primary" id="ns-seed-demo">Generate 150 demo posts</button>
                 </div>` : ""}
 
                 <div class="ns-card">
@@ -6409,57 +6408,19 @@
                     data.banned
                 );
 
-            await ref.set(
-                {
-                    banned:
-
-                        banned,
-
-                    banReason:
-
-                        banned
-                        ?
-                        "Administrator decision."
-                        :
-                        "",
-
-                    bannedAt:
-
-                        banned
-                        ?
-                        serverTimestamp()
-                        :
-                        null
-                },
-                {
-                    merge:
-                        true
-                }
-            );
-
-            await db
-                .collection(
-                    NS.moderation
-                )
-                .add({
-                    uid:
-                        uid,
-
-                    type:
-                        banned
-                        ?
-                        "ban"
-                        :
-                        "unban",
-
-                    moderator:
-                        currentUser()
-                            ?.email ||
-                        "",
-
-                    createdAt:
-                        serverTimestamp()
-                });
+            const batch = db.batch();
+            batch.set(ref, {
+                banned,
+                banReason: banned ? "Administrator decision." : "",
+                bannedAt: banned ? serverTimestamp() : null
+            }, { merge: true });
+            batch.set(db.collection(NS.moderation).doc(), {
+                uid,
+                type: banned ? "ban" : "unban",
+                moderator: currentUser()?.email || "",
+                createdAt: serverTimestamp()
+            });
+            await batch.commit();
 
             toast(
                 banned

@@ -15,14 +15,41 @@ function section(startMarker, endMarker) {
 }
 
 describe('NeoSocial moderation source contracts', () => {
-  it('publishPost and publishReel submit pending content with an honest status message', () => {
+  it('publishes posts for moderation while reel publishing is honestly disabled', () => {
     const post = section('async function publishPost()', 'async function publishReel()');
     const reel = section('async function publishReel()', 'async function renderProfile(');
+    const create = section('async function renderCreate(', 'async function publishPost()');
 
-    for (const body of [post, reel]) {
-      assert.match(body, /moderationStatus:\s*"pending"/);
-      assert.match(body, /submitted for moderation/);
-    }
+    assert.match(post, /moderationStatus:\s*"pending"/);
+    assert.match(post, /submitted for moderation/);
+    assert.match(reel, /if \(reelsPublishingUnavailable\(\)\)/);
+    assert.match(reel, /toast\(reelsUnavailableMessage\(\)\)/);
+    assert.match(create, /reelsDisabled \? "disabled" : ""/);
+    assert.match(create, /reelsUnavailableMessage/);
+  });
+
+  it('keeps demo seeds and moderation writes compatible with current rules', () => {
+    const seed = section('async function seedNeoSocialDemoData()', 'async function moderateDemoItem(');
+    const ban = section('async function toggleBan(', '/* =========================================================\n       DELETE POST');
+
+    assert.doesNotMatch(seed, /batch\.set\(db\.collection\(NS\.reels\)/);
+    assert.match(seed, /posts: 150, reels: 0, pendingPosts: 15, pendingReels: 0/);
+    assert.match(seed, /Created 150 demo posts/);
+    assert.match(ban, /const batch = db\.batch\(\)/);
+    assert.match(ban, /batch\.set\(db\.collection\(NS\.moderation\)\.doc\(\)/);
+    assert.match(ban, /await batch\.commit\(\)/);
+  });
+
+  it('omits handle writes while unique reservation is disabled', () => {
+    const ensure = section('async function ensureProfile(', '/* =========================================================\n       FOLLOW SYSTEM');
+    const save = section('async function saveProfile()', 'async function renderUserProfile(');
+    const form = section('async function renderProfile(', 'async function saveProfile()');
+
+    assert.match(ensure, /socialHandleChangesUnavailable\(\) \? \{\} : \{ handle: baseHandle \}/);
+    assert.match(save, /handleChanged && socialHandleChangesUnavailable\(\)/);
+    assert.match(save, /\.\.\.\(socialHandleChangesUnavailable\(\) \? \{\} : \{ handle \}\)/);
+    assert.doesNotMatch(save, /handle:\s*handle,/);
+    assert.match(form, /id="ns-edit-handle"[\s\S]*socialHandleChangesUnavailable\(\) \? "disabled" : ""/);
   });
 
   it('public feeds request and retain only approved documents', () => {
@@ -52,6 +79,6 @@ describe('NeoSocial moderation source contracts', () => {
     assert.doesNotMatch(admin, /getDocs\(NS\.reels, true\)/);
 
     const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-    assert.match(index, /<script src="neo-social\.js\?v=0\.1\.82-moderation"><\/script>/);
+    assert.match(index, /<script src="neo-social\.js\?v=0\.1\.83-security"><\/script>/);
   });
 });

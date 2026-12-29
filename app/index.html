@@ -7,8 +7,8 @@
 // Aplikacja jest w głównym index.html. Ten adres tylko do niej przenosi i zachowuje resztę parametrów.
 const params = new URLSearchParams(location.search);
 params.set("app", "1");
-location.replace("/?" + params + location.hash);
+location.replace("../?" + params + location.hash);
 </script>
 </head>
-<body><a href="/?app=1">NeoFind</a></body>
+<body><a href="../?app=1">NeoFind</a></body>
 </html>
