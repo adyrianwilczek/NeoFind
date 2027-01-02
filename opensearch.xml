@@ -3,5 +3,5 @@
   <ShortName>NeoFind</ShortName>
   <Description>Szukaj w NeoFind</Description>
   <InputEncoding>UTF-8</InputEncoding>
-  <Url type="text/html" template="https://neofind.pl/search?q={searchTerms}"/>
+  <Url type="text/html" template="./search?q={searchTerms}"/>
 </OpenSearchDescription>

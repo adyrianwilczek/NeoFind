@@ -1,17 +1,49 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    // Storage cannot call the Firestore notBanned() function directly, so it
+    // checks the same two moderation records through cross-service rules.
+    function notBanned() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && !firestore.exists(
+          /databases/(default)/documents/bannedUsers/$(request.auth.token.email.lower())
+        )
+        && (
+          !firestore.exists(
+            /databases/(default)/documents/socialProfiles/$(request.auth.uid)
+          )
+          || firestore.get(
+            /databases/(default)/documents/socialProfiles/$(request.auth.uid)
+          ).data.get('banned', false) != true
+        );
+    }
+
+    // Private chat media is temporarily unavailable. The legacy paths did not
+    // prove chat membership and voice paths did not contain a chat or owner ID.
     match /chat-images/{allPaths=**} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
-                   && request.resource.size < 5 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow read, write: if false;
     }
     match /voiceMessages/{allPaths=**} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
-                   && request.resource.size < 10 * 1024 * 1024
-                   && request.resource.contentType.matches('audio/.*');
+      allow read, write: if false;
+    }
+    // Reel upload/moderation is temporarily disabled until media cleanup and
+    // approved-only reads have one verified contract.
+    match /social/reels/{allPaths=**} {
+      allow read, write: if false;
+    }
+    match /social/avatars/{userId}/{fileName} {
+      allow get: if true;
+      allow create, update: if request.auth != null
+                   && request.auth.uid == userId
+                   && notBanned()
+                   && request.resource.size > 0
+                   && request.resource.size <= 5 * 1024 * 1024
+                   && request.resource.contentType in [
+                      'image/jpeg', 'image/png', 'image/webp'
+                   ];
+      allow delete: if request.auth != null
+                   && request.auth.uid == userId;
     }
   }
 }

@@ -5,10 +5,15 @@
   "main": "main.js",
   "private": true,
   "scripts": {
+    "prepare:icons": "node prepare-icons.cjs",
+    "prestart": "npm run prepare:icons",
     "start": "electron .",
+    "prebuild:win": "npm run prepare:icons",
     "build:win": "electron-builder --win nsis --publish never",
+    "prerelease:win": "npm run prepare:icons",
     "release:win": "electron-builder --win nsis --publish always",
-    "prebuild:win": "node -e \"require('png-to-ico')('../icon_round.png').then(icon => require('fs').writeFileSync('icon.ico', icon))\""
+    "test": "node --disallow-code-generation-from-strings --test --test-concurrency=1 tests/search-providers.test.cjs tests/features-017.regression.test.cjs tests/update-flow.regression.test.cjs tests/main-security.regression.test.cjs tests/privacy-security.regression.test.cjs tests/personalization-store.test.cjs tests/recent-sites.test.cjs tests/browsing-data.test.cjs tests/bookmark-migration.test.cjs tests/source-contracts.test.cjs tests/disabled-backend.regression.test.cjs tests/context-binding.regression.test.cjs",
+    "test:runtime": "node tests/run-runtime.cjs"
   },
   "devDependencies": {
     "electron": "^38.0.0",
@@ -34,9 +39,10 @@
       "features-015.js",
       "features-017.js",
       "newtab.html",
+      "newtab-preload.js",
+      "lib/**/*",
       "logos/**/*",
-      "backgrounds/**/*",
-      "logos/**/*"
+      "backgrounds/**/*"
     ],
     "win": {
       "target": "nsis",

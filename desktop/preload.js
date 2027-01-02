@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("neoBrowser", {
-  getShopState: () => ipcRenderer.invoke("shop:get-state"),
+  getShopState: (tabId, expectedUid) => ipcRenderer.invoke("shop:get-state", tabId, expectedUid),
   awardBrowserXp: (event) => ipcRenderer.invoke("xp:award-browser-action", event),
   buyShopChest: (type) => ipcRenderer.invoke("shop:buy-chest", type),
   spinShopSlotMachine: () => ipcRenderer.invoke("shop:spin-slot-machine"),
@@ -42,6 +42,11 @@ contextBridge.exposeInMainWorld("neoBrowser", {
   getAdBlockStats: () => ipcRenderer.invoke("browser:get-adblock-stats"),
   getRecentSites: () => ipcRenderer.invoke("browser:get-recent-sites"),
   recordRecentSite: (site) => ipcRenderer.invoke("browser:record-recent-site", site),
+  clearRecentSites: () => ipcRenderer.invoke("browser:clear-recent-sites"),
+  getPreferences: () => ipcRenderer.invoke("preferences:get"),
+  setPreferences: (patch) => ipcRenderer.invoke("preferences:set", patch),
+  migratePreferences: (patch) => ipcRenderer.invoke("preferences:migrate", patch),
+  buildSearchUrl: (query, category = "web") => ipcRenderer.invoke("search:build-url", query, category),
   onAdBlockState: (callback) => { ipcRenderer.removeAllListeners("adblock:state"); ipcRenderer.on("adblock:state", (_event, stats) => callback(stats)); },
   onAdBlockCount: (callback) => { ipcRenderer.removeAllListeners("adblock:count"); ipcRenderer.on("adblock:count", (_event, stats) => callback(stats)); },
   setSitePermissionsForActiveSite: (values) => ipcRenderer.invoke("browser:set-site-permissions", values),

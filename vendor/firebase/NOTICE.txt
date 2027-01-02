@@ -1,0 +1,13 @@
+Firebase JavaScript SDK 10.7.1 (browser compat builds)
+
+The four JavaScript files in this directory are unmodified copies from the
+official npm package firebase@10.7.1:
+https://www.npmjs.com/package/firebase/v/10.7.1
+
+The package declares Apache-2.0. The full license is in LICENSE.txt.
+SHA-256 hashes and byte lengths are recorded in hashes.json so the vendored
+files can be verified before deployment.
+
+These files are vendored so NeoFind can start from its Service Worker cache
+without depending on the Google CDN. Firebase and related marks belong to
+their respective owners.

@@ -6,9 +6,18 @@
   },
   "scripts": {
     "test:firestore": "firebase emulators:exec --only firestore --project demo-neofind-tests --config firebase.test.json \"node --test --test-concurrency=1 tests/firestore.rules.test.cjs\"",
-    "test:database": "node --test --test-concurrency=1 tests/database.test.cjs",
+    "test:storage": "firebase emulators:exec --only firestore,storage --project demo-neofind-tests --config firebase.test.json \"node --test --test-concurrency=1 tests/storage.rules.test.cjs\"",
+    "test:personalization-web": "node --test --test-concurrency=1 tests/personalization.source.test.cjs",
     "test:social-source": "node --test --test-concurrency=1 tests/neo-social.source.test.cjs",
-    "test:social": "npm run test:social-source && npm run test:firestore"
+    "test:social": "npm run test:social-source && npm run test:firestore",
+    "test:personalization": "npm run test:personalization-web && npm run test:social-source && npm run test:firestore && npm run test:storage",
+    "test:web-local": "node --test --test-concurrency=1 tests/web-local.regression.test.cjs tests/web-contracts.test.cjs",
+    "test:backend-safe": "node --test --test-concurrency=1 functions/tests/safe-disable.test.cjs cloudflare/tests/safe-disable.test.cjs",
+    "test:ci-contracts": "node --test --test-concurrency=1 tests/ci-contracts.test.cjs",
+    "test:database": "node --test --test-concurrency=1 tests/database.test.cjs",
+    "test:security": "npm run test:database && npm run test:personalization && npm run test:web-local && npm run test:backend-safe && npm run test:ci-contracts",
+    "test:desktop": "npm --prefix desktop test && npm --prefix desktop run test:runtime",
+    "test:all": "npm run test:security && npm run test:desktop"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",

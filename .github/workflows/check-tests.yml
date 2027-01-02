@@ -1,0 +1,42 @@
+name: Test NeoFind
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - name: Install locked root dependencies
+        run: npm ci --engine-strict --no-audit --no-fund
+      - name: Run web, Firebase rules and backend safety tests
+        run: npm run test:security
+
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install locked desktop dependencies
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: Run desktop unit and source tests
+        working-directory: desktop
+        run: npm test
+      - name: Run Electron runtime regression tests
+        working-directory: desktop
+        run: npm run test:runtime

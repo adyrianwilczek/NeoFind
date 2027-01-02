@@ -45,10 +45,19 @@ $("clearDownloadHistory").addEventListener("click", async () => { await window.n
 window.neoBrowser.onDownloadsChanged(items => { if (!$("settingsDownloads").classList.contains("hidden")) renderDownloads(items); });
 let activePin = "";
 async function openPasswordManager() {
-  const hasPin = await window.neoBrowser.hasPasswordManagerPin().catch(() => false);
+  $("passwordVaultList").replaceChildren(); $("passwordVaultList").classList.add("hidden"); activePin = "";
+  let pinState;
+  try { pinState = await window.neoBrowser.hasPasswordManagerPin(); }
+  catch (error) { pinState = { ok: false, message: String(error && error.message || error) }; }
+  if (!pinState || pinState.ok === false) {
+    $("passwordVaultSetup").classList.add("hidden");
+    $("passwordVaultUnlock").classList.add("hidden");
+    $("passwordVaultStatus").textContent = pinState && pinState.message ? pinState.message : "Could not read Password Manager. No changes were made.";
+    return;
+  }
+  const hasPin = typeof pinState === "boolean" ? pinState : pinState.hasPin === true;
   $("passwordVaultSetup").classList.toggle("hidden", hasPin);
   $("passwordVaultUnlock").classList.toggle("hidden", !hasPin);
-  $("passwordVaultList").replaceChildren(); $("passwordVaultList").classList.add("hidden"); activePin = "";
   $("passwordVaultStatus").textContent = hasPin ? "Enter your separate Password Manager PIN." : "Create a separate 4–12 digit PIN. Do not use your Windows sign-in PIN.";
 }
 $("createPasswordVaultPin").addEventListener("click", async () => {
@@ -85,30 +94,71 @@ $("unlockPasswordVault").addEventListener("click", async () => {
 window.neoBrowser.onPasswordsChanged(() => { if (activePin && !$("settingsPasswords").classList.contains("hidden")) $("unlockPasswordVault").click(); });
 let downloadedVersion = "";
 let shownUpdateVersion = "";
-let dismissedUpdateVersion = "";
-$("updateNotNow").addEventListener("click", () => {
-  dismissedUpdateVersion = shownUpdateVersion || downloadedVersion || "pending";
+let shownUpdateStatus = "";
+let dismissedAvailableVersion = "";
+let dismissedDownloadedVersion = "";
+function hideUpdateModal() {
   $("updateReadyModal").classList.add("hidden");
   window.neoSetModalOpen("update-ready", false);
+}
+function showUpdateModal() {
+  $("updateReadyModal").classList.remove("hidden");
+  window.neoSetModalOpen("update-ready", true);
+}
+$("updateNotNow").addEventListener("click", () => {
+  const version = shownUpdateVersion || downloadedVersion || "new version";
+  if (shownUpdateStatus === "downloaded") dismissedDownloadedVersion = version;
+  else dismissedAvailableVersion = version;
+  hideUpdateModal();
 });
 $("updateNow").addEventListener("click", async () => {
-  $("updateReadyModal").classList.add("hidden");
-  window.neoSetModalOpen("update-ready", false);
-  if (downloadedVersion) await window.neoBrowser.installUpdate();
+  if (shownUpdateStatus !== "downloaded" || !downloadedVersion) {
+    $("updateReadyMessage").textContent = "The update has not downloaded yet. Please wait for the download to finish.";
+    return;
+  }
+  const button = $("updateNow");
+  button.disabled = true;
+  button.textContent = "Installing update...";
+  try {
+    const result = await window.neoBrowser.installUpdate();
+    if (result && result.ok === false) {
+      $("updateReadyMessage").textContent = result.message || "Could not install the downloaded update.";
+      button.disabled = false;
+      button.textContent = "Install update";
+      showUpdateModal();
+      return;
+    }
+    hideUpdateModal();
+  } catch (error) {
+    $("updateReadyMessage").textContent = "Could not install update: " + String(error.message || error);
+    button.disabled = false;
+    button.textContent = "Install update";
+    showUpdateModal();
+  }
 });
 /* Listen to state updates emitted by the existing updater listener. */
 window.addEventListener("neo-updater-state", (event) => {
   const state = event.detail || {};
-  if (state.status === "downloaded") downloadedVersion = state.version || "new version";
-  if (state.status === "available" || state.status === "downloading" || state.status === "downloaded") {
-    shownUpdateVersion = state.version || "new version";
-    if (dismissedUpdateVersion === shownUpdateVersion) return;
-    $("updateReadyMessage").textContent = state.status === "downloaded"
-      ? "Version " + (state.version || "new version") + " has downloaded and is ready to install."
-      : "Version " + (state.version || "new version") + " is available. The download starts automatically.";
-    $("updateReadyModal").classList.remove("hidden");
-    window.neoSetModalOpen("update-ready", true);
+  if (!["available", "downloading", "downloaded"].includes(state.status)) return;
+  if (state.status === "downloaded") {
+    downloadedVersion = state.version || shownUpdateVersion || "new version";
+    shownUpdateVersion = downloadedVersion;
+  } else {
+    shownUpdateVersion = state.version || shownUpdateVersion || downloadedVersion || "new version";
   }
+  shownUpdateStatus = state.status;
+  const dismissedVersion = state.status === "downloaded" ? dismissedDownloadedVersion : dismissedAvailableVersion;
+  if (dismissedVersion === shownUpdateVersion) return;
+  const downloaded = state.status === "downloaded";
+  $("updateReadyTitle").textContent = downloaded ? "Update ready" : "Update available";
+  $("updateReadyMessage").textContent = downloaded
+    ? "Version " + shownUpdateVersion + " has downloaded and is ready to install."
+    : state.status === "downloading"
+      ? "Version " + shownUpdateVersion + " is downloading."
+      : "Version " + shownUpdateVersion + " is available. The download starts automatically.";
+  $("updateNow").disabled = !downloaded;
+  $("updateNow").textContent = downloaded ? "Install update" : "Downloading...";
+  showUpdateModal();
 });
 if (window.__neoLastUpdaterState) window.dispatchEvent(new CustomEvent("neo-updater-state",{detail:window.__neoLastUpdaterState}));
 })();

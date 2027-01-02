@@ -17,12 +17,10 @@
     const ADMIN_EMAILS = [
         "adrian.wilczek@hotmail.com",
         "michal.szyszynski@outlook.com",
-        "Michal.szyszynski@outlook.com",
         "account.neofind@gmail.com",
         "support.neofind@gmail.com",
-        "Michal.wilkowski@outlook.com",
-        "michal.wilkowski@gmail.com",
-        "j.e.wilkowska@gmail.com"
+        "michal.wilkowski@outlook.com",
+        "michal.wilkowski@gmail.com"
     ];
 
     /* =========================================================
@@ -45,6 +43,7 @@
        ========================================================= */
 
     const MAX_AVATAR_SIZE = 5 * 1024 * 1024;
+    const ALLOWED_AVATAR_TYPES = Object.freeze(["image/jpeg", "image/png", "image/webp"]);
     const MAX_REEL_SIZE = 100 * 1024 * 1024;
     const MAX_COMMENT_LENGTH = 500;
 
@@ -172,6 +171,25 @@
 
     function defaultAvatar() {
         return DEFAULT_AVATAR;
+    }
+
+    async function validateAvatarFile(file) {
+        if (!file) return "";
+        if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+            return "Choose a JPEG, PNG or WebP image.";
+        }
+        if (file.size <= 0 || file.size > MAX_AVATAR_SIZE) {
+            return "Avatar can be up to 5 MB.";
+        }
+        if (typeof createImageBitmap === "function") {
+            try {
+                const bitmap = await createImageBitmap(file);
+                bitmap.close();
+            } catch (error) {
+                return "The selected file is not a valid image.";
+            }
+        }
+        return "";
     }
 
     function toast(message) {
@@ -4234,7 +4252,7 @@
                         id="ns-edit-avatar"
                         class="ns-input"
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp"
                     >
 
                     <button
@@ -4274,60 +4292,22 @@
 
         avatarInput?.addEventListener(
             "change",
-            () => {
+            async () => {
+                const file = avatarInput.files?.[0];
+                if (!file) return;
 
-                const file =
-                    avatarInput
-                        .files
-                        ?.[0];
-
-                if (!file) {
+                const validationError = await validateAvatarFile(file);
+                if (validationError) {
+                    toast(validationError);
+                    avatarInput.value = "";
                     return;
                 }
 
-                if (
-                    !file.type.startsWith(
-                        "image/"
-                    )
-                ) {
-                    toast(
-                        "Choose an image."
-                    );
-
-                    avatarInput.value =
-                        "";
-
-                    return;
-                }
-
-                if (
-                    file.size >
-                    MAX_AVATAR_SIZE
-                ) {
-                    toast(
-                        "Avatar can be up to 5 MB."
-                    );
-
-                    avatarInput.value =
-                        "";
-
-                    return;
-                }
-
-                const preview =
-                    document.getElementById(
-                        "ns-profile-avatar-preview"
-                    );
-
+                const preview = document.getElementById("ns-profile-avatar-preview");
                 if (preview) {
-
-                    const url =
-                        URL.createObjectURL(
-                            file
-                        );
-
-                    preview.src =
-                        url;
+                    if (preview._objectUrl) URL.revokeObjectURL(preview._objectUrl);
+                    preview._objectUrl = URL.createObjectURL(file);
+                    preview.src = preview._objectUrl;
                 }
             }
         );
@@ -4484,35 +4464,14 @@
             return;
         }
 
-        if (
-            avatarFile
-        ) {
-
-            if (
-                !avatarFile.type.startsWith(
-                    "image/"
-                )
-            ) {
-                toast(
-                    "The selected file is not an image."
-                );
+        if (avatarFile) {
+            const validationError = await validateAvatarFile(avatarFile);
+            if (validationError) {
+                toast(validationError);
                 return;
             }
-
-            if (
-                avatarFile.size >
-                MAX_AVATAR_SIZE
-            ) {
-                toast(
-                    "Avatar can be up to 5 MB."
-                );
-                return;
-            }
-
             if (!storage) {
-                toast(
-                    "Firebase Storage is unavailable."
-                );
+                toast("Firebase Storage is unavailable.");
                 return;
             }
         }
@@ -4646,6 +4605,7 @@
                 }
             );
 
+            let authSynchronizationFailed = false;
             try {
 
                 if (
@@ -4664,16 +4624,35 @@
                 }
 
             } catch (authError) {
-
+                authSynchronizationFailed = true;
                 console.warn(
                     "Could not update Firebase Auth profile:",
                     authError
                 );
             }
 
+            if (!authSynchronizationFailed) {
+                if (typeof trackNeoAdvancementProgress === "function") {
+                    trackNeoAdvancementProgress("displayNames");
+                }
+                const accountName = document.getElementById("accountName");
+                if (accountName) accountName.textContent = username;
+                if (typeof window.renderGreeting === "function") {
+                    window.renderGreeting();
+                }
+            }
+
             toast(
-                "Profile saved successfully."
+                authSynchronizationFailed
+                    ? "Profile saved in NeoSocial, but Auth synchronization failed. Save again to retry."
+                    : "Profile saved successfully."
             );
+
+            const avatarPreview = document.getElementById("ns-profile-avatar-preview");
+            if (avatarPreview?._objectUrl) {
+                URL.revokeObjectURL(avatarPreview._objectUrl);
+                avatarPreview._objectUrl = "";
+            }
 
             await render(
                 "profile"
@@ -6535,6 +6514,29 @@
 
     window.neoSocialOpenProfile =
         renderUserProfile;
+
+    window.openNeoSocialProfile =
+        async function () {
+            try {
+                createRoot();
+                injectCSS();
+                updateAdminVisibility();
+
+                const root = document.getElementById(NS.root);
+                if (!root) throw new Error("NeoSocial root is unavailable.");
+                root.classList.add("ns-open");
+
+                if (currentUser()) {
+                    await ensureProfile();
+                }
+                await render("profile");
+                return { ok: true };
+            } catch (error) {
+                console.error("NeoSocial profile open:", error);
+                toast("Could not open your NeoSocial profile. " + String(error && error.message || error).slice(0, 300));
+                return { ok: false, error };
+            }
+        };
 
     window.openNeoSocial =
         async function () {

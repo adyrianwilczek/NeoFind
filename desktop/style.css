@@ -335,6 +335,7 @@ body.neo-rainbow .chrome,body.neo-rainbow .sidebar{background:linear-gradient(12
 .bg-preview-sky{background:linear-gradient(180deg,#3e93ed 0%,#91d5ff 60%,#e6f8ff 100%)}
 .background-assets-note{padding:11px 13px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:12px;line-height:1.6}
 .background-assets-note code{color:var(--cyan)}
+.newtab-status{min-height:20px;margin:10px 0 0;color:var(--muted);font-size:12px;text-align:center}
 .newtab-page[data-newtab-background="classic"]{background:radial-gradient(ellipse at 15% 12%,rgba(0,242,254,.12),transparent 36%),radial-gradient(ellipse at 85% 20%,rgba(155,81,224,.14),transparent 33%),#0a1020}
 .newtab-page[data-newtab-background="mountains"]{background:linear-gradient(180deg,rgba(7,14,30,.18),rgba(7,14,30,.66)),url("backgrounds/mountains.svg") center/cover fixed,linear-gradient(180deg,#82c9f4 0%,#d8d7d4 52%,#304b68 53%,#0c1729 100%)}
 .newtab-page[data-newtab-background="sunset"]{background:linear-gradient(180deg,rgba(20,10,30,.15),rgba(20,10,30,.62)),url("backgrounds/sunset.svg") center/cover fixed,linear-gradient(180deg,#512e72 0%,#f28b67 48%,#ffca80 68%,#35415b 69%,#171b30 100%)}
@@ -550,3 +551,13 @@ body[data-theme="gta6"] .settings-select,body[data-theme="gta6"] .preset-button{
 .gta-mission-reward{color:#ffe27a;font-size:12px;font-weight:800;white-space:nowrap}
 .gta-mission button{white-space:nowrap}
 @media(max-width:600px){.gta-mission{grid-template-columns:1fr auto}.gta-mission button{grid-column:1/-1}}
+
+/* Keyboard visibility and reduced motion include mod-provided effects. */
+.tab:focus-within .tab-close,.tab:hover .tab-close{opacity:1}
+.tab:focus-visible,.settings-tab:focus-visible,.background-choice:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+.settings-tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--cyan)}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0ms!important}
+  .neo-rainbow{animation:none!important;filter:none!important}
+  .slot-confetti-burst{display:none!important}
+}

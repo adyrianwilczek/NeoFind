@@ -20,6 +20,8 @@
   style.textContent = `
 #neoHoliday{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:40}
 #neoHoliday.off{display:none}
+#neoHoliday.reduced-motion .flake{display:none}
+#neoHoliday.reduced-motion .bulb{animation:none}
 #neoHoliday .flake{position:absolute;top:-12px;border-radius:50%;background:#fff;animation:neoHolidayFall linear infinite}
 #neoHoliday .bulb{animation:neoHolidayGlow 2.4s ease-in-out infinite alternate}
 #neoHoliday .bulb:nth-of-type(2n){animation-delay:-1.2s}
@@ -86,8 +88,33 @@ ${christmas ? gifts : fireworks}<div class="wish"></div>`;
     button.setAttribute("aria-pressed", String(on));
     localStorage.setItem("neoHoliday", on ? "on" : "off");
   }
+  function syncNeoHolidayMotion() {
+    let reduced = false;
+    if (typeof window.neoFindReducedMotion === "function") {
+      reduced = window.neoFindReducedMotion();
+    } else {
+      try {
+        const draft = window.neoFindPersonalizationDraft;
+        const saved = JSON.parse(localStorage.getItem("neoFindPersonalization") || "null");
+        reduced = (draft && typeof draft.reduceMotion === "boolean" ? draft.reduceMotion : saved && saved.reduceMotion) === true ||
+          (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      } catch (error) {}
+    }
+    root.classList.toggle("reduced-motion", reduced);
+  }
+  window.syncNeoHolidayMotion = syncNeoHolidayMotion;
+  window.addEventListener("storage", event => {
+    if (event.key === "neoFindPersonalization") syncNeoHolidayMotion();
+  });
+  if (typeof window.matchMedia === "function") {
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (typeof motionQuery.addEventListener === "function") motionQuery.addEventListener("change", syncNeoHolidayMotion);
+    else if (typeof motionQuery.addListener === "function") motionQuery.addListener(syncNeoHolidayMotion);
+  }
+
   button.addEventListener("click", () => setVisible(root.classList.contains("off")));
   document.querySelectorAll(".lang-btn[data-lang]").forEach(item => item.addEventListener("click", () => setTimeout(setText, 0)));
   setText();
   setVisible(localStorage.getItem("neoHoliday") !== "off");
+  syncNeoHolidayMotion();
 })();

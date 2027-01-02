@@ -4,16 +4,28 @@ on:
   push:
     paths:
       - "cloudflare/custom-shop-worker.js"
+      - "cloudflare/tests/**"
+      - ".github/workflows/check-custom-shop-worker.yml"
+  pull_request:
+    paths:
+      - "cloudflare/custom-shop-worker.js"
+      - "cloudflare/tests/**"
       - ".github/workflows/check-custom-shop-worker.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  syntax:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Check Worker module syntax
-        run: node --input-type=module --check < cloudflare/custom-shop-worker.js
+          node-version: 26
+          cache: npm
+      - name: Install locked root dependencies
+        run: npm ci --engine-strict --no-audit --no-fund
+      - name: Test Worker and backend safety contracts
+        run: npm run test:backend-safe

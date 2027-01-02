@@ -1,0 +1,24 @@
+{
+  "package": "firebase",
+  "version": "10.7.1",
+  "license": "Apache-2.0",
+  "source": "https://www.npmjs.com/package/firebase/v/10.7.1",
+  "files": {
+    "firebase-app-compat.js": {
+      "sha256": "af2a25c7827b5ac0eecc4e293b2644958037a4cc085ed5f5038aada31f3a4cf0",
+      "bytes": 29173
+    },
+    "firebase-auth-compat.js": {
+      "sha256": "4e599f83d2eb9a581815a274178bf002aa517c305b85bf2489aeb5f42d26bcfb",
+      "bytes": 136317
+    },
+    "firebase-firestore-compat.js": {
+      "sha256": "84b2e0c9480de124ed53b7206ae1a93fd5c62399e525a14bcfafc23930eaaac9",
+      "bytes": 339990
+    },
+    "firebase-storage-compat.js": {
+      "sha256": "eb4dd1d0f588c295f7fe4e8f09e695616f57984c43396b032973f48020457a9b",
+      "bytes": 40329
+    }
+  }
+}

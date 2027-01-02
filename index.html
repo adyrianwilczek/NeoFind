@@ -1,7 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>const neoPage=new URLSearchParams(location.search).get('p');if(neoPage==='credits')location.replace('/credits.html');else if(neoPage==='awards')location.replace('/awards.html');</script>
+<script>const neoPage=new URLSearchParams(location.search).get('p');if(neoPage==='credits')location.replace('./credits.html');else if(neoPage==='awards')location.replace('./awards.html');</script>
+<script>
+if("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")){
+  navigator.serviceWorker.register("./sw.js", { scope:"./" })
+    .catch(error => console.warn("Service Worker registration failed:", error));
+}
+</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>NeoFind</title>
@@ -1130,7 +1136,8 @@ body.ocean {
 }
 #neoAiClose:hover { background: rgba(255,255,255,0.15); }
 #neoAiClose:active { transform: scale(0.9); }
-#neoAiMessages {
+#neoAiMessages,
+#neoAiFullMessages {
     flex: 1; min-height: 0;
     padding: 14px 12px;
     overflow-y: auto;
@@ -1141,16 +1148,20 @@ body.ocean {
     font-size: 14px;
 }
 /* zachowaj łamanie linii z odpowiedzi Neo, żeby tekst się nie zlewał */
-#neoAiMessages .chat-msg-them, #neoAiMessages .chat-msg-me { white-space: pre-wrap; }
-#neoAiMessages .chat-msg-them strong { color: #7ffbe4; }
-#neoAiInputArea {
+#neoAiMessages .chat-msg-them, #neoAiMessages .chat-msg-me,
+#neoAiFullMessages .chat-msg-them, #neoAiFullMessages .chat-msg-me { white-space: pre-wrap; }
+#neoAiMessages .chat-msg-them strong,
+#neoAiFullMessages .chat-msg-them strong { color: #7ffbe4; }
+#neoAiInputArea,
+#neoAiFullInputArea {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 10px 10px 12px;
     border-top: 1px solid rgba(255,255,255,0.08);
 }
-#neoAiInputArea input {
+#neoAiInputArea input,
+#neoAiFullInputArea input {
     flex: 1;
     width: auto;
     margin: 0;
@@ -1163,12 +1174,15 @@ body.ocean {
     outline: none;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
-#neoAiInputArea input::placeholder { color: rgba(180,230,220,0.55); }
-#neoAiInputArea input:focus {
+#neoAiInputArea input::placeholder,
+#neoAiFullInputArea input::placeholder { color: rgba(180,230,220,0.55); }
+#neoAiInputArea input:focus,
+#neoAiFullInputArea input:focus {
     border-color: rgba(0,255,200,0.6);
     box-shadow: 0 0 0 3px rgba(0,255,200,0.12);
 }
-#neoAiSend {
+#neoAiSend,
+#neoAiFullSend {
     width: 42px; height: 42px; flex-shrink: 0;
     display: flex; align-items: center; justify-content: center;
     border-radius: 50%;
@@ -1179,10 +1193,14 @@ body.ocean {
     box-shadow: 0 2px 10px rgba(0,255,200,0.35);
     transition: transform 0.15s, box-shadow 0.15s;
 }
-#neoAiSend:hover { box-shadow: 0 2px 16px rgba(0,255,200,0.6); }
-#neoAiSend:active { transform: scale(0.92); }
-#neoAiSend svg { width: 18px; height: 18px; }
-#neoAiInput:disabled, #neoAiSend:disabled { opacity: 0.5; cursor: default; }
+#neoAiSend:hover,
+#neoAiFullSend:hover { box-shadow: 0 2px 16px rgba(0,255,200,0.6); }
+#neoAiSend:active,
+#neoAiFullSend:active { transform: scale(0.92); }
+#neoAiSend svg,
+#neoAiFullSend svg { width: 18px; height: 18px; }
+#neoAiInput:disabled, #neoAiSend:disabled,
+#neoAiFullInput:disabled, #neoAiFullSend:disabled { opacity: 0.5; cursor: default; }
 
 /* 🤖 NeoAI model selector */
 #neoAiModelSelect {
@@ -2259,7 +2277,7 @@ body.neo-theme-premium-gradient::before {
     <button onclick="openNeoSocial()">
     NeoSocial
 </button>
-<a href="/?p=awards" id="neoAwardsShortcut" style="display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-left:7px;padding:8px 13px;border-radius:12px;border:1px solid #f4d276;color:#ffe7a4;text-decoration:none;font:700 12px 'Oxanium',sans-serif;letter-spacing:.3px;background:linear-gradient(135deg,#9b681c,#e7bd59 52%,#805014);box-shadow:0 0 18px #e7bd5945,inset 0 1px #fff8;text-shadow:0 1px 2px #4c2b08;white-space:nowrap;transition:transform .2s,box-shadow .2s" onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 5px 24px #e7bd5970'" onmouseout="this.style.transform='none';this.style.boxShadow='0 0 18px #e7bd5945,inset 0 1px #fff8'">🏆 See 2026 Winners</a>
+<a href="./?p=awards" id="neoAwardsShortcut" style="display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-left:7px;padding:8px 13px;border-radius:12px;border:1px solid #f4d276;color:#ffe7a4;text-decoration:none;font:700 12px 'Oxanium',sans-serif;letter-spacing:.3px;background:linear-gradient(135deg,#9b681c,#e7bd59 52%,#805014);box-shadow:0 0 18px #e7bd5945,inset 0 1px #fff8;text-shadow:0 1px 2px #4c2b08;white-space:nowrap;transition:transform .2s,box-shadow .2s" onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 5px 24px #e7bd5970'" onmouseout="this.style.transform='none';this.style.boxShadow='0 0 18px #e7bd5945,inset 0 1px #fff8'">🏆 See 2026 Winners</a>
 </div>
 
     <!-- NeoFind Beta tabs: integrated into the existing NeoFind page -->
@@ -2338,12 +2356,12 @@ body.neo-theme-premium-gradient::before {
     </div>
     
     <p style="color: #a1a1aa; font-size: 0.85rem; margin-bottom: 20px;">
-        You can generate an API key to send queries to the NeoFind database from your own programs.
-NOTE! Do not share the key with anyone.
+        New API key creation is temporarily unavailable while issuance moves to a secure backend.
+Existing keys can still be viewed and revoked. Never share a key with anyone.
     </p>
 
-    <button onclick="window.generateApiKey()" style="background: #4da6ff; color: #000; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; font-family: inherit;">
-        ➕ Generate new API key
+    <button type="button" id="generateApiKeyBtn" onclick="window.generateApiKey()" style="background: #4da6ff; color: #000; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; font-family: inherit;" title="API key creation is temporarily unavailable" disabled>
+        ➕ Generate new API key (temporarily unavailable)
     </button>
 
     <!-- Tutaj wskoczą wygenerowane klucze ze bazy Firestore -->
@@ -2443,7 +2461,7 @@ NOTE! Do not share the key with anyone.
   <div style="font-size:11px;letter-spacing:3px;color:#00f2fe">NEOFIND ARCADE</div><h2 id="neoFindTicTacToeTitle" style="margin:7px 28px 16px">❎ Tic Tac Toe</h2>
   <div id="neoFindTTTHome" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
    <button id="neoFindTTTWithNeo" type="button" style="padding:22px 12px;border:1px solid #00f2fe66;border-radius:15px;background:#00f2fe12;color:#fff;font:inherit;cursor:pointer"><span style="font-size:30px">🤖</span><br><b>Play with Neo</b><br><small>Choose difficulty</small></button>
-   <button id="neoFindTTTWithFriends" type="button" style="padding:22px 12px;border:1px solid #9b51e066;border-radius:15px;background:#9b51e012;color:#fff;font:inherit;cursor:pointer"><span style="font-size:30px">👥</span><br><b>Play with friends</b><br><small>Invite a friend online</small></button>
+   <button id="neoFindTTTWithFriends" type="button" style="padding:22px 12px;border:1px solid #9b51e066;border-radius:15px;background:#9b51e012;color:#fff;font:inherit;cursor:pointer" title="Online Tic Tac Toe is temporarily unavailable" disabled><span style="font-size:30px">👥</span><br><b>Play with friends</b><br><small>Online play temporarily unavailable</small></button>
   </div>
   <div id="neoFindTTTDifficulty" style="display:none;margin-top:16px"><h3>Select mode</h3><div style="display:flex;justify-content:center;gap:9px;flex-wrap:wrap"><button data-ttt-difficulty="easy" type="button">Easy</button><button data-ttt-difficulty="medium" type="button">Medium</button><button data-ttt-difficulty="hard" type="button">Hard</button></div><p style="opacity:.65;font-size:12px">Easy: random moves · Medium: tactical moves · Hard: best available strategy</p></div>
   <div id="neoFindTTTFriends" style="display:none;margin-top:16px;text-align:left"><h3 style="text-align:center">Choose a friend</h3><div id="neoFindTTTFriendList">Loading friends…</div><div id="neoFindTTTInviteStatus" role="status" style="text-align:center;margin-top:8px;font-size:13px"></div><hr style="border-color:#ffffff20;margin:18px 0"><h3 style="text-align:center">Game invitations</h3><div id="neoFindTTTIncoming">Checking invitations…</div></div>
@@ -2568,7 +2586,7 @@ NOTE! Do not share the key with anyone.
             </div>
         </div>
 
-        <section id="neoAdventCalendarProfileSection" style="margin:20px auto;padding:18px;max-width:900px;text-align:left;border:1px solid rgba(214,166,75,.38);border-radius:16px;background:linear-gradient(120deg,rgba(214,166,75,.12),rgba(30,65,90,.18));"><h4 style="margin:0 0 8px;">🎄 Christmas 2026</h4><p style="font-size:13px;opacity:.8;margin:0 0 12px;">Open the shared NeoFind Advent Calendar and collect daily gifts.</p><button type="button" id="neoAdventCalendarButton" onclick="openNeoAdventCalendar()">Open Advent Calendar</button></section>
+        <section id="neoAdventCalendarProfileSection" style="margin:20px auto;padding:18px;max-width:900px;text-align:left;border:1px solid rgba(214,166,75,.38);border-radius:16px;background:linear-gradient(120deg,rgba(214,166,75,.12),rgba(30,65,90,.18));"><h4 style="margin:0 0 8px;">🎄 Christmas 2026</h4><p style="font-size:13px;opacity:.8;margin:0 0 12px;">Open the shared NeoFind Advent Calendar and collect daily gifts.</p><button type="button" id="neoAdventCalendarButton" onclick="openNeoAdventCalendar()" title="The Advent Calendar is temporarily unavailable" disabled>Advent Calendar (temporarily unavailable)</button></section>
  <section id="neoProfileBrowserSection" style="margin:20px auto;padding:18px;max-width:900px;text-align:left;border:1px solid rgba(0,242,254,.28);border-radius:16px;background:rgba(8,18,32,.55);">
             <h4 style="margin:0 0 8px;">NeoFind Browser</h4>
             <p style="font-size:13px;opacity:.8;margin:0 0 14px;">Open the browser's settings to import bookmarks or manage browser data. A website cannot directly change Windows default-app settings.</p>
@@ -2597,6 +2615,7 @@ NOTE! Do not share the key with anyone.
 <div id="orbsBox">
     <h2>Free Orbs and missions</h2>
     <p>You have: <b id="userOrbsCount">0</b> Orbs</p>
+    <p id="neoEconomyDisabledNote" role="note" style="max-width:760px;margin:10px auto;padding:12px;border:1px solid rgba(255,190,80,.35);border-radius:10px;color:#ffd88a;">Purchases, chest opening, gift codes, transfers and cloud rewards are temporarily unavailable. Balance and inventory are read-only.</p>
 
     <hr>
 
@@ -2612,28 +2631,28 @@ NOTE! Do not share the key with anyone.
     <div id="orbChestShop" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-top:12px;">
         <div class="orb-chest-card orb-chest-normal">
             <button class="chest-info-btn" onclick="showOrbChestChances('normal')" aria-label="Normal Chest chances">ⓘ</button>
-            <button class="orb-chest-buy" onclick="buyOrbChest('normal')">
+            <button class="orb-chest-buy" title="Chest purchases are temporarily unavailable" disabled onclick="buyOrbChest('normal')">
                 <div class="neo-chest-glow"></div><div class="neo-chest"><div class="neo-chest-lid"><div class="neo-chest-lock"></div></div><div class="neo-chest-body"><div class="neo-chest-band"></div></div></div>
                 <b>Normal Chest</b><small>25 Orbs</small>
             </button>
         </div>
         <div class="orb-chest-card orb-chest-rare">
             <button class="chest-info-btn" onclick="showOrbChestChances('rare')" aria-label="Rare Chest chances">ⓘ</button>
-            <button class="orb-chest-buy" onclick="buyOrbChest('rare')">
+            <button class="orb-chest-buy" title="Chest purchases are temporarily unavailable" disabled onclick="buyOrbChest('rare')">
                 <div class="neo-chest-glow"></div><div class="neo-chest"><div class="neo-chest-lid"><div class="neo-chest-lock"></div></div><div class="neo-chest-body"><div class="neo-chest-band"></div></div></div>
                 <b>Rare Chest</b><small>50 Orbs</small>
             </button>
         </div>
         <div class="orb-chest-card orb-chest-epic">
             <button class="chest-info-btn" onclick="showOrbChestChances('epic')" aria-label="Epic Chest chances">ⓘ</button>
-            <button class="orb-chest-buy" onclick="buyOrbChest('epic')">
+            <button class="orb-chest-buy" title="Chest purchases are temporarily unavailable" disabled onclick="buyOrbChest('epic')">
                 <div class="neo-chest-glow"></div><div class="neo-chest"><div class="neo-chest-lid"><div class="neo-chest-lock"></div></div><div class="neo-chest-body"><div class="neo-chest-band"></div></div></div>
                 <b>Epic Chest</b><small>100 Orbs</small>
             </button>
         </div>
         <div class="orb-chest-card orb-chest-neofind">
             <button class="chest-info-btn" onclick="showOrbChestChances('neofind')" aria-label="NeoFind Chest chances">ⓘ</button>
-            <button class="orb-chest-buy" onclick="buyOrbChest('neofind')">
+            <button class="orb-chest-buy" title="Chest purchases are temporarily unavailable" disabled onclick="buyOrbChest('neofind')">
                 <div class="neo-chest-glow"></div><div class="neo-chest"><div class="neo-chest-lid"><div class="neo-chest-lock"></div></div><div class="neo-chest-body"><div class="neo-chest-band"></div></div></div>
                 <b>NeoFind Chest</b><small>200 Orbs</small>
             </button>
@@ -2657,7 +2676,7 @@ NOTE! Do not share the key with anyone.
             <div id="orbChestModalIcon" style="font-size:90px;cursor:pointer;transition:transform .2s;">📦</div>
             <h2 id="orbChestModalTitle">Chest</h2>
             <p id="orbChestModalText">Click the chest to open it.</p>
-            <button id="orbChestOpenButton" onclick="openOwnedOrbChest()">Open Chest</button>
+            <button id="orbChestOpenButton" onclick="openOwnedOrbChest()" title="Chest opening is temporarily unavailable" disabled>Open Chest (unavailable)</button>
             <button onclick="closeOrbChestModal()" style="margin-left:8px;">Close</button>
             <div id="orbChestReward" style="margin-top:16px;min-height:28px;font-size:18px;font-weight:700;"></div>
         </div>
@@ -2673,9 +2692,9 @@ NOTE! Do not share the key with anyone.
         <div id="neoPromoDetails" style="font-size:13px;opacity:.8;">13–19 October 2026 · 25% off · Premium for 30 days</div>
     </div>
     <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-        <button id="neoBuyPremiumButton" onclick="buyPremiumWithOrbs()">Buy Premium (1000 Orbs)</button>
-        <button id="neoBuyGoldButton" onclick="buyGoldWithOrbs()">Buy Gold (2500 Orbs)</button>
-        <button onclick="openPremiumTrial()">Try out for free</button>
+        <button id="neoBuyPremiumButton" onclick="buyPremiumWithOrbs()" title="Premium purchases are temporarily unavailable" disabled>Buy Premium (unavailable)</button>
+        <button id="neoBuyGoldButton" onclick="buyGoldWithOrbs()" title="Gold purchases are temporarily unavailable" disabled>Buy Gold (unavailable)</button>
+        <button id="neoPremiumTrialButton" onclick="openPremiumTrial()" title="Premium trials are temporarily unavailable" disabled>Try out for free (unavailable)</button>
         <button type="button" onclick="openNeoPremiumBenefits()" id="neoPremiumBenefitsButton">See benefits</button>
     </div>
 
@@ -2755,7 +2774,7 @@ Search. Connect. Discover.
             <span>I have read and accept the NeoFind Premium terms.</span>
         </label>
         <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-            <button onclick="startPremiumTrial()">Accept and start 7-day Premium</button>
+            <button onclick="startPremiumTrial()" title="Premium trials are temporarily unavailable" disabled>Accept and start 7-day Premium (unavailable)</button>
             <button type="button" onclick="closePremiumTrial()">Cancel</button>
         </div>
         <div id="premiumTrialStatus" style="margin-top:10px;min-height:20px;text-align:center;"></div>
@@ -2764,8 +2783,8 @@ Search. Connect. Discover.
     <hr style="border:0;border-top:1px solid rgba(0,255,200,.2);margin:20px 0;">
     <h3>Redeem Code</h3>
     <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-        <input id="redeemCodeInput" type="text" maxlength="80" placeholder="Enter redeem code" style="max-width:420px;margin:0;">
-        <button onclick="redeemCodeFromPanel()">Redeem</button>
+        <input id="redeemCodeInput" type="text" maxlength="80" placeholder="Redeem codes are temporarily unavailable" style="max-width:420px;margin:0;" disabled>
+        <button onclick="redeemCodeFromPanel()" title="Redeem codes are temporarily unavailable" disabled>Redeem (unavailable)</button>
     </div>
     <div id="redeemCodeStatus" style="margin-top:10px;font-size:13px;min-height:20px;"></div>
     <div id="shopRewardStatus" style="margin:8px 0 0;font-size:12px;opacity:.8;">Shop rewards load with your account.</div>
@@ -2774,9 +2793,9 @@ Search. Connect. Discover.
 <br><br>
     <div id="orbTransferSection" style="margin-top:20px;">
     <h3>Send Orbs</h3>
-    <input id="orbTransferEmail" type="email" placeholder="Recipient email">
-    <input id="orbTransferAmount" type="number" min="1" step="1" placeholder="Amount of Orbs">
-    <button onclick="sendOrbsToUser()">Send Orbs</button>
+    <input id="orbTransferEmail" type="email" placeholder="Recipient email" disabled>
+    <input id="orbTransferAmount" type="number" min="1" step="1" placeholder="Amount of Orbs" disabled>
+    <button onclick="sendOrbsToUser()" title="Orb transfers are temporarily unavailable" disabled>Send Orbs (unavailable)</button>
     <div id="orbTransferStatus" style="margin-top:8px;"></div>
 </div>
 
@@ -2881,7 +2900,7 @@ Search. Connect. Discover.
             <button onclick="document.getElementById('chatPanel').style.display='none'" style="padding:3px 8px; font-size:12px;">✕</button>
         </div>
         <div id="chatMessages"></div>
-        <div id="chatTypingIndicator"></div>
+        <div id="chatTypingIndicator" aria-hidden="true" style="display:none" title="Typing indicators are temporarily unavailable"></div>
         <div id="emojiPicker" style="display:none; flex-direction:column; gap:8px; padding:8px; background:rgba(30,40,50,0.97); border-radius:12px; margin:4px 0;"><div class="neo-emoji-tabs"><button type="button" class="neo-emoji-tab active" onclick="showEmojiTab('standard')">Emoji</button><button type="button" class="neo-emoji-tab" onclick="showEmojiTab('neofind')">NeoFind</button></div><div id="standardEmojiGrid" class="neo-emoji-grid">
 <span onclick="insertEmoji('😀')" style="cursor:pointer; font-size:20px;">😀</span>
 <span onclick="insertEmoji('😁')" style="cursor:pointer; font-size:20px;">😁</span>
@@ -2979,23 +2998,23 @@ Search. Connect. Discover.
 <span onclick="insertEmoji('👎')" style="cursor:pointer; font-size:20px;">👎</span>
 <span onclick="insertEmoji('👏')" style="cursor:pointer; font-size:20px;">👏</span>
 <span onclick="insertEmoji('🙏')" style="cursor:pointer; font-size:20px;">🙏</span>
-</div><div id="neoEmojiGrid" class="neo-emoji-grid" style="display:none;"><button type="button" class="neo-emoji-choice" title=":firework:" onclick="insertNeoEmoji('firework')"><img src="/assets/neofind-emojis/firework.svg" alt=":firework:"></button>
-<button type="button" class="neo-emoji-choice" title=":web:" onclick="insertNeoEmoji('web')"><img src="/assets/neofind-emojis/web.svg" alt=":web:"></button>
-<button type="button" class="neo-emoji-choice" title=":crown:" onclick="insertNeoEmoji('crown')"><img src="/assets/neofind-emojis/crown.svg" alt=":crown:"></button>
-<button type="button" class="neo-emoji-choice" title=":dev:" onclick="insertNeoEmoji('dev')"><img src="/assets/neofind-emojis/dev.svg" alt=":dev:"></button>
-<button type="button" class="neo-emoji-choice" title=":check:" onclick="insertNeoEmoji('check')"><img src="/assets/neofind-emojis/check.svg" alt=":check:"></button>
-<button type="button" class="neo-emoji-choice" title=":orb:" onclick="insertNeoEmoji('orb')"><img src="/assets/neofind-emojis/orb.svg" alt=":orb:"></button>
-<button type="button" class="neo-emoji-choice" title=":code:" onclick="insertNeoEmoji('code')"><img src="/assets/neofind-emojis/code.svg" alt=":code:"></button>
-<button type="button" class="neo-emoji-choice" title=":hello:" onclick="insertNeoEmoji('hello')"><img src="/assets/neofind-emojis/hello.svg" alt=":hello:"></button>
-<button type="button" class="neo-emoji-choice" title=":no:" onclick="insertNeoEmoji('no')"><img src="/assets/neofind-emojis/no.svg" alt=":no:"></button>
-<button type="button" class="neo-emoji-choice" title=":yes:" onclick="insertNeoEmoji('yes')"><img src="/assets/neofind-emojis/yes.svg" alt=":yes:"></button>
-<button type="button" class="neo-emoji-choice" title=":reset:" onclick="insertNeoEmoji('reset')"><img src="/assets/neofind-emojis/reset.svg" alt=":reset:"></button>
-<button type="button" class="neo-emoji-choice" title=":file:" onclick="insertNeoEmoji('file')"><img src="/assets/neofind-emojis/file.svg" alt=":file:"></button>
-<button type="button" class="neo-emoji-choice" title=":download:" onclick="insertNeoEmoji('download')"><img src="/assets/neofind-emojis/download.svg" alt=":download:"></button>
-<button type="button" class="neo-emoji-choice" title=":more:" onclick="insertNeoEmoji('more')"><img src="/assets/neofind-emojis/more.svg" alt=":more:"></button></div></div>
+</div><div id="neoEmojiGrid" class="neo-emoji-grid" style="display:none;"><button type="button" class="neo-emoji-choice" title=":firework:" onclick="insertNeoEmoji('firework')"><img src="./assets/neofind-emojis/firework.svg" alt=":firework:"></button>
+<button type="button" class="neo-emoji-choice" title=":web:" onclick="insertNeoEmoji('web')"><img src="./assets/neofind-emojis/web.svg" alt=":web:"></button>
+<button type="button" class="neo-emoji-choice" title=":crown:" onclick="insertNeoEmoji('crown')"><img src="./assets/neofind-emojis/crown.svg" alt=":crown:"></button>
+<button type="button" class="neo-emoji-choice" title=":dev:" onclick="insertNeoEmoji('dev')"><img src="./assets/neofind-emojis/dev.svg" alt=":dev:"></button>
+<button type="button" class="neo-emoji-choice" title=":check:" onclick="insertNeoEmoji('check')"><img src="./assets/neofind-emojis/check.svg" alt=":check:"></button>
+<button type="button" class="neo-emoji-choice" title=":orb:" onclick="insertNeoEmoji('orb')"><img src="./assets/neofind-emojis/orb.svg" alt=":orb:"></button>
+<button type="button" class="neo-emoji-choice" title=":code:" onclick="insertNeoEmoji('code')"><img src="./assets/neofind-emojis/code.svg" alt=":code:"></button>
+<button type="button" class="neo-emoji-choice" title=":hello:" onclick="insertNeoEmoji('hello')"><img src="./assets/neofind-emojis/hello.svg" alt=":hello:"></button>
+<button type="button" class="neo-emoji-choice" title=":no:" onclick="insertNeoEmoji('no')"><img src="./assets/neofind-emojis/no.svg" alt=":no:"></button>
+<button type="button" class="neo-emoji-choice" title=":yes:" onclick="insertNeoEmoji('yes')"><img src="./assets/neofind-emojis/yes.svg" alt=":yes:"></button>
+<button type="button" class="neo-emoji-choice" title=":reset:" onclick="insertNeoEmoji('reset')"><img src="./assets/neofind-emojis/reset.svg" alt=":reset:"></button>
+<button type="button" class="neo-emoji-choice" title=":file:" onclick="insertNeoEmoji('file')"><img src="./assets/neofind-emojis/file.svg" alt=":file:"></button>
+<button type="button" class="neo-emoji-choice" title=":download:" onclick="insertNeoEmoji('download')"><img src="./assets/neofind-emojis/download.svg" alt=":download:"></button>
+<button type="button" class="neo-emoji-choice" title=":more:" onclick="insertNeoEmoji('more')"><img src="./assets/neofind-emojis/more.svg" alt=":more:"></button></div></div>
         <div id="chatInputRow">
-            <input type="file" id="chatFileInput" accept="image/*" style="display:none" onchange="uploadChatImage(this)">
-            <button id="voiceBtn" onclick="toggleRecording()" style="padding:6px 8px; border-radius:20px; flex-shrink:0; opacity:0.6; color:rgba(200,240,235,0.6);" title="Voice message">
+            <input type="file" id="chatFileInput" accept="image/*" style="display:none" onchange="uploadChatImage(this)" disabled>
+            <button type="button" id="voiceBtn" onclick="toggleRecording()" style="padding:6px 8px; border-radius:20px; flex-shrink:0; opacity:0.6; color:rgba(200,240,235,0.6);" title="Voice messages are temporarily unavailable" disabled>
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 0-6 0V5a3 3 0 0 1 3-3z" fill="currentColor"/>
         <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
@@ -3004,7 +3023,7 @@ Search. Connect. Discover.
     </svg>
 </button>
             <button onclick="toggleEmojiPicker()" style="padding:6px 8px; border-radius:20px; flex-shrink:0; opacity:0.6;" title="Emoji">😊</button>
-            <button onclick="document.getElementById('chatFileInput').click()" id="chatFileBtn" style="padding:6px 8px; border-radius:20px; flex-shrink:0; opacity:0.6;" title="Wyślij zdjęcie"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></button>
+            <button type="button" onclick="document.getElementById('chatFileInput').click()" id="chatFileBtn" style="padding:6px 8px; border-radius:20px; flex-shrink:0; opacity:0.6;" title="Image messages are temporarily unavailable" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></button>
             <input id="chatInput" placeholder="Message..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendChatMessage();}">
             <button onclick="sendChatMessage()" style="padding:6px 10px; border-radius:20px; flex-shrink:0;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2" fill="currentColor"/></svg></button>
         </div>
@@ -3216,7 +3235,7 @@ Search. Connect. Discover.
 
     <div style="display:flex; gap:10px; justify-content:center; margin-top:8px;">
         <button onclick="sendReport()" id="reportSendBtn">Send</button>
-        <button onclick="closeReport()" id="reportCloseBtn">Close</button>
+        <button type="button" onclick="closePrivacy()" id="privacyCloseBtn">Close</button>
     </div>
 </div>
 </div>
@@ -3288,10 +3307,10 @@ z-index:9999;
 
 <style id="neo-advent-calendar-style">#neoAdventCalendarModal{display:none;position:fixed;inset:0;z-index:2147482000;align-items:center;justify-content:center;padding:18px;background:rgba(2,7,18,.84);backdrop-filter:blur(14px)}.neo-advent-card{width:min(920px,96vw);max-height:92dvh;overflow:auto;padding:24px;border:1px solid rgba(214,166,75,.48);border-radius:24px;background:linear-gradient(145deg,#102338,#111629 65%,#241a25);color:#f3f7ff;box-shadow:0 24px 90px #0009}.neo-advent-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.neo-advent-head h2{margin:0;color:#ffe1a0}.neo-advent-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:20px 0}.neo-advent-day{min-height:92px;border:1px solid #ffffff25;border-radius:14px;background:linear-gradient(145deg,#1d3550,#111d30);color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer}.neo-advent-day strong{font-size:22px}.neo-advent-day small{font-size:10px;opacity:.75;text-align:center;padding:0 4px}.neo-advent-day.claimed{border-color:#43c98b;background:linear-gradient(145deg,#123d33,#142d31)}.neo-advent-day.locked{opacity:.4;cursor:not-allowed}.neo-advent-day.available{border-color:#d6a64b;box-shadow:0 0 18px #d6a64b24}.neo-advent-status{min-height:24px;font-size:13px;color:#b9d5e8}.neo-advent-present{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid #d6a64b66;border-radius:14px;background:#d6a64b12}.neo-advent-present small{display:block;opacity:.7;margin-top:4px}@media(max-width:650px){.neo-advent-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.neo-advent-day{min-height:74px}.neo-advent-card{padding:16px}}</style><div id="neoAdventCalendarModal" role="dialog" aria-modal="true" aria-labelledby="neoAdventCalendarTitle"><section class="neo-advent-card"><div class="neo-advent-head"><div><div style="font-size:11px;letter-spacing:3px;color:#eacb87;font-weight:800;">NEOFIND CHRISTMAS 2026</div><h2 id="neoAdventCalendarTitle">Advent Calendar</h2></div><button type="button" onclick="closeNeoAdventCalendar()" aria-label="Close">×</button></div><p style="opacity:.75;">24 gifts. One shared calendar across NeoFind Browser and Domain.</p><div id="neoAdventCalendarStatus" class="neo-advent-status">Loading…</div><div id="neoAdventCalendarGrid" class="neo-advent-grid"></div><div class="neo-advent-present"><div><strong>Christmas Presents</strong><small>Open a seasonal surprise.</small></div><button type="button" id="neoAdventOpenPresent" onclick="openNeoAdventPresent()" disabled>Open present ×0</button></div></section></div>
  <!-- Firebase scripts -->
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+<script src="./vendor/firebase/firebase-app-compat.js"></script>
+<script src="./vendor/firebase/firebase-auth-compat.js"></script>
+<script src="./vendor/firebase/firebase-firestore-compat.js"></script>
+<script src="./vendor/firebase/firebase-storage-compat.js"></script>
 <script src="database.js"></script>
 <script>
 /* Konfiguracja Firebase */
@@ -3773,7 +3792,7 @@ function highlight(text, query){
 /* 🤖 AI */
 // Neo przy pytaniach o Minecraft i Roblox najpierw czyta wiki gry (trasa /wiki w Workerze)
 function neoGameMentioned(question) {
-    return /\\b(minecraft|minecrafta|roblox|grow\\s+a\\s+garden|gag|blox\\s+fruits|adopt\\s+me|rivals)\\b/i.test(String(question || ""));
+    return /\b(minecraft|minecrafta|roblox|grow\s+a\s+garden|gag|blox\s+fruits|adopt\s+me|rivals)\b/i.test(String(question || ""));
 }
 
 async function neoWiki(question) {
@@ -3801,13 +3820,25 @@ Games: only switch into game-guide mode when the user's current message actually
     return p;
 }
 
+// Wspólny walidator dla zewnętrznych linków i mediów: tylko absolutne HTTP(S).
+function neoSafeExternalUrl(value) {
+    try {
+        const url = new URL(String(value ?? "").trim());
+        return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+    } catch (error) {
+        return "";
+    }
+}
+
 // linki do stron wiki pod odpowiedzią Neo
 function neoSourcesHtml(wiki) {
-    if (!wiki) return "";
-    const links = wiki.sources.map(s =>
-        `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener" style="color:#00ffcc;">${escapeHtml(s.title)}</a>`
-    ).join(", ");
-    return `<div style="font-size:12px; opacity:0.75; margin-top:8px;">📖 Wiki: ${links}</div>`;
+    if (!wiki || !Array.isArray(wiki.sources)) return "";
+    const links = wiki.sources.map(s => {
+        const url = neoSafeExternalUrl(s && s.url);
+        if (!url) return "";
+        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="color:#00ffcc;">${escapeHtml(s.title || "")}</a>`;
+    }).filter(Boolean).join(", ");
+    return links ? `<div style="font-size:12px; opacity:0.75; margin-top:8px;">📖 Wiki: ${links}</div>` : "";
 }
 
 async function getAIResponse(query) {
@@ -4343,7 +4374,7 @@ if(badWord && badWord !== lastBadWord){
 }
 results.innerHTML = filtered.map((item) => {
     const fullIndex = list.indexOf(item);
-    const link = /^https?:\/\//i.test(item.link || "") ? item.link : "#";
+    const link = neoSafeExternalUrl(item.link) || "#";
     return `
     <div class="result">
         <a href="${escapeHtml(link)}" target="_blank" rel="noopener">${highlight(item.title, value)}</a>
@@ -4387,11 +4418,8 @@ function closeAllPanels(updateUrl = true){
     const bd = document.getElementById("backdrop");
     if(bd) bd.style.display = "none";
     document.body.style.overflow = "";
-    clearTimeout(typingTimeout);
-    setTyping(false);
-    if(typingListener){ typingListener(); typingListener = null; }
-    if(updateUrl && window.location.pathname === "/settings"){
-        history.pushState({ neoPage: "home" }, "", "/?app=1");
+    if(updateUrl && window.location.pathname.endsWith("/settings")){
+        history.pushState({ neoPage: "home" }, "", "./?app=1");
     }
 }
 
@@ -4431,12 +4459,19 @@ function announcementDateValue(v){
 }
 
 async function createUserAnnouncement(uid, data){
-    if(!uid || typeof db === "undefined") return;
+    const currentUser = typeof auth !== "undefined" ? auth.currentUser : null;
+    if(!currentUser || !isAdmin(currentUser.email)){
+        return { ok:false, error:"TEMPORARILY_DISABLED" };
+    }
+    if(!uid || !data || typeof data !== "object" || typeof db === "undefined"){
+        return { ok:false, error:"INVALID_ANNOUNCEMENT" };
+    }
     await db.collection("users").doc(uid).collection("announcements").add({
         ...data,
         createdAt: firebase.firestore.FieldValue.serverTimestamp(),
         read: false
     });
+    return { ok:true };
 }
 
 async function openAnnouncements(){
@@ -4455,19 +4490,46 @@ async function renderAnnouncements(){
     const box = document.getElementById("announcementsList");
     if(!user || !box) return;
     try {
-        const snap = await db.collection("users").doc(user.uid)
-            .collection("announcements").get();
-        const docs = snap.docs.map(d => ({id:d.id,...d.data()}))
+        const [personalSnap, globalSnap] = await Promise.all([
+            db.collection("users").doc(user.uid).collection("announcements").get(),
+            db.collection("announcements").get()
+        ]);
+        const docsById = new Map();
+        personalSnap.docs.forEach(d => docsById.set(d.id, {
+            id:d.id,
+            ...d.data(),
+            globalDirect:false
+        }));
+        globalSnap.docs.forEach(d => {
+            const id = "global_" + d.id;
+            // Existing copies retain their read state; hidden copies are deletion
+            // tombstones and must not be resurrected by the public announcement.
+            if(docsById.has(id)) return;
+            const a = d.data();
+            docsById.set(id, {
+                id,
+                title:a.title || "Announcement",
+                body:a.body || "",
+                type:"admin",
+                globalId:d.id,
+                createdAt:a.createdAt,
+                read:true,
+                globalDirect:true
+            });
+        });
+        const docs = [...docsById.values()]
             .filter(a => !a.hidden)
             .sort((a,b) => announcementDateValue(b.createdAt)-announcementDateValue(a.createdAt));
-        box.innerHTML = docs.length ? docs.map(a => `
+        const availability = isAdmin(user.email) ? "" :
+            `<div class="announcement-empty">${escapeHtml(window.NeoFindFeatures.message("userNotifications"))}</div>`;
+        box.innerHTML = availability + (docs.length ? docs.map(a => `
             <div class="announcement-card">
-                <button class="announcement-delete" data-id="${escapeHtml(a.id)}" onclick="deleteAnnouncement(this.dataset.id)">Delete</button>
+                ${a.globalDirect ? "" : '<button class="announcement-delete" data-id="' + escapeHtml(a.id) + '" onclick="deleteAnnouncement(this.dataset.id)">Delete</button>'}
                 <h3>${escapeHtml(a.title || "Announcement")}</h3>
                 <p>${escapeHtml(a.body || "")}</p>
                 <small>${new Date(announcementDateValue(a.createdAt) || Date.now()).toLocaleString()}</small>
             </div>
-        `).join("") : '<div class="announcement-empty">No announcements yet.</div>';
+        `).join("") : '<div class="announcement-empty">No announcements yet.</div>');
         const badge = document.getElementById("announcementBadge");
         if(badge) {
             const unread = docs.filter(a => !a.read).length;
@@ -4484,9 +4546,15 @@ async function deleteAnnouncement(id){
     const user = auth.currentUser;
     if(!user || !id) return;
     const ref = db.collection("users").doc(user.uid).collection("announcements").doc(id);
-    // globalne tylko ukrywamy: po usunięciu nasłuch skopiowałby je z powrotem
-    if(id.startsWith("global_")) await ref.update({ hidden:true, read:true });
-    else await ref.delete();
+    if(id.startsWith("global_")){
+        const snapshot = await ref.get();
+        // Direct public announcements are read-only. Only an existing personal
+        // copy can be hidden with a persistent tombstone.
+        if(!snapshot.exists) return;
+        await ref.update({ hidden:true, read:true });
+    } else {
+        await ref.delete();
+    }
     renderAnnouncements();
 }
 
@@ -4519,29 +4587,11 @@ function startAnnouncementListeners(user){
         if(document.getElementById("announcementsBox")?.style.display === "block") renderAnnouncements();
     });
 
-    // Global announcements are copied to the user's Firestore notification list.
-    // This makes them persistent for that user after their next visit/login.
-    announcementsGlobalUnsubscribe = db.collection("announcements").onSnapshot(async snap => {
-        // Never overwrite an existing personal copy: it may be a deletion
-        // tombstone (hidden:true). A stale snapshot must not resurrect it.
-        for(const doc of snap.docs){
-            const a = doc.data();
-            const seenRef = personalRef.doc("global_" + doc.id);
-            await db.runTransaction(async transaction => {
-                const existing = await transaction.get(seenRef);
-                if(existing.exists) return;
-                transaction.set(seenRef, {
-                    title:a.title || "Announcement",
-                    body:a.body || "",
-                    type:"admin",
-                    globalId:doc.id,
-                    createdAt:a.createdAt || firebase.firestore.FieldValue.serverTimestamp(),
-                    read:false
-                });
-            });
-        }
+    // Public announcements are read directly during rendering. Do not copy them
+    // into the user's subcollection: ordinary users cannot create those documents.
+    announcementsGlobalUnsubscribe = db.collection("announcements").onSnapshot(() => {
         if(document.getElementById("announcementsBox")?.style.display === "block") renderAnnouncements();
-    });
+    }, error => console.warn("Global announcements listener failed:", error));
 }
 
 function updateAnnouncementAdminMode(){const m=document.getElementById("announcementAdminMode")?.value||"announcement";const t=document.getElementById("systemAnnouncementTarget");if(t)t.style.display=m==="system"?"block":"none";}
@@ -4587,8 +4637,8 @@ function neoProfileOpenDefaultBrowserHelp(){
 }
 function openSettings(pushUrl = true){
     if (typeof updateMissionProgress === "function") updateMissionProgress("settings");
-    if(pushUrl && window.location.pathname !== "/settings"){
-        history.pushState({ neoPage: "settings" }, "", "/settings");
+    if(pushUrl && !window.location.pathname.endsWith("/settings")){
+        history.pushState({ neoPage: "settings" }, "", "./settings");
     }
     openPanel("settingsBox", () => {
         document.getElementById("settingsLang").value = currentLang;
@@ -4599,7 +4649,7 @@ function openSettings(pushUrl = true){
 }
 
 window.addEventListener("popstate", () => {
-    if(window.location.pathname === "/settings"){
+    if(window.location.pathname.endsWith("/settings")){
         openSettings(false);
     } else {
         closeAllPanels();
@@ -4791,15 +4841,31 @@ function toggleFavorite(index){
 
 /* 🎨 APPLY THEME */
 let intervals = [];
+function neoFindReducedMotion(){
+    let manualReduce = null;
+    try {
+        const draft = window.neoFindPersonalizationDraft;
+        if (draft && typeof draft === "object" && typeof draft.reduceMotion === "boolean") {
+            manualReduce = draft.reduceMotion;
+        } else {
+            const saved = JSON.parse(localStorage.getItem("neoFindPersonalization") || "null");
+            if (saved && typeof saved.reduceMotion === "boolean") manualReduce = saved.reduceMotion;
+        }
+    } catch (error) {}
+    if (manualReduce === true) return true;
+    return typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 function stopEffects(){
     intervals.forEach(i => clearInterval(i));
     intervals = [];
-    const canvas = document.getElementById("matrixCanvas");
-    if(canvas) canvas.remove();
+    document.querySelectorAll(".neo-space-star, #matrixCanvas").forEach(node => node.remove());
 }
 function startSpace(){
+    if (neoFindReducedMotion()) return;
     const interval = setInterval(()=>{
         const star = document.createElement("div");
+        star.className = "neo-space-star";
         star.style.position = "fixed";
         star.style.left = Math.random()*100+"%";
         star.style.top = "-5px";
@@ -4817,10 +4883,12 @@ function startSpace(){
                 clearInterval(fall);
             }
         }, 16);
+        intervals.push(fall);
     }, 120);
     intervals.push(interval);
 }
 function startMatrix(){
+    if (neoFindReducedMotion()) return;
     const canvas = document.createElement("canvas");
     canvas.id = "matrixCanvas";
     canvas.style.position = "fixed";
@@ -4851,6 +4919,26 @@ function startMatrix(){
     }, 50);
     intervals.push(interval);
 }
+function syncNeoFindThemeEffects(){
+    stopEffects();
+    if (neoFindReducedMotion()) return;
+    const theme = localStorage.getItem("theme") || "classic";
+    if (theme === "space") startSpace();
+    else if (theme === "matrix") startMatrix();
+}
+window.neoFindReducedMotion = neoFindReducedMotion;
+window.syncNeoFindThemeEffects = syncNeoFindThemeEffects;
+if (typeof window.matchMedia === "function") {
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (typeof motionQuery.addEventListener === "function") {
+        motionQuery.addEventListener("change", syncNeoFindThemeEffects);
+    } else if (typeof motionQuery.addListener === "function") {
+        motionQuery.addListener(syncNeoFindThemeEffects);
+    }
+}
+window.addEventListener("storage", event => {
+    if (event.key === "neoFindPersonalization") syncNeoFindThemeEffects();
+});
 const NEOFIND_AVAILABLE_THEMES = [
     "classic", "aurora", "midnight", "nord", "lavender", "rose",
     "sunset", "ember", "forest", "sakura", "paper", "cyber",
@@ -4902,16 +4990,15 @@ function applyTheme(theme){
     // Preserve the existing Space and Matrix effects while giving them new, usable palettes.
     if (theme === "space") {
         document.body.classList.add("space");
-        startSpace();
     } else if (theme === "matrix") {
         document.body.classList.add("matrix");
-        startMatrix();
     } else if (theme === "ocean") {
         document.body.classList.add("ocean");
     }
 
     document.documentElement.style.colorScheme = theme === "paper" ? "light" : "dark";
     localStorage.setItem("theme", theme);
+    syncNeoFindThemeEffects();
 
     const select = document.getElementById("themeSelect");
     if (select) {
@@ -4938,6 +5025,40 @@ function applyTheme(theme){
     }
 })();
 
+/* =========================================
+   NEOFIND FEATURE AVAILABILITY
+   Keep unavailable controls honest while their secure backend contract is disabled.
+========================================== */
+(function(){
+    const messages = Object.freeze({
+        chatPresence: "Typing indicators and last-seen status are temporarily unavailable.",
+        chatMedia: "Image and voice messages are temporarily unavailable. Text chat is still available.",
+        reels: "Reel publishing is temporarily unavailable while secure upload and moderation are updated.",
+        socialHandles: "Handle changes are temporarily unavailable while unique handle reservation is moved to a trusted backend.",
+        apiKeyCreation: "New API keys cannot be created in the browser. Existing keys can still be managed.",
+        customShopEditing: "Shop creation, editing and plugin keys are temporarily unavailable until atomic backend validation is enabled.",
+        shopGifts: "Gift claiming is temporarily unavailable until its secure backend contract is enabled.",
+        userNotifications: "Personal notifications are temporarily unavailable. Global announcements remain available.",
+        onlineTicTacToe: "Online Tic Tac Toe is temporarily unavailable. You can still play against Neo.",
+        xpAwards: "XP awards are temporarily unavailable.",
+        advancements: "Cloud advancements, mission rewards and achievement statistics are temporarily unavailable.",
+        adventCalendar: "The Advent Calendar is temporarily unavailable.",
+        shopActions: "Shop purchases, chest opening, gift codes and economy transfers are temporarily unavailable. Balance and inventory are read-only."
+    });
+    function message(feature){
+        return messages[feature] || "";
+    }
+    function isDisabled(feature){
+        return Object.prototype.hasOwnProperty.call(messages, feature);
+    }
+    function guard(feature, notify = true){
+        if(!isDisabled(feature)) return false;
+        if(notify && typeof window.alert === "function") window.alert(message(feature));
+        return true;
+    }
+    window.NeoFindFeatures = Object.freeze({ isDisabled, message, guard });
+})();
+
 /* =========================
    FIREBASE INIT (TYLKO RAZ)
 ========================= */
@@ -4951,6 +5072,7 @@ window.auth = auth;
 window.storage = storage;
 
 window.neoAwardXp = async function(event, eventId) {
+    if(window.NeoFindFeatures.guard("xpAwards", false)) return { awarded:false, reason:"TEMPORARILY_DISABLED" };
     const user = auth.currentUser;
     if (!user) return { awarded:false, reason:"NOT_SIGNED_IN" };
     const token = await user.getIdToken();
@@ -4993,8 +5115,7 @@ const ADMIN_EMAILS = [
     "account.neofind@gmail.com",
     "support.neofind@gmail.com",
     "michal.wilkowski@outlook.com",
-    "michal.wilkowski@gmail.com",
-    "j.e.wilkowska@gmail.com"
+    "michal.wilkowski@gmail.com"
 ]
 
 const PREMIUM_EMAILS = [
@@ -5112,7 +5233,8 @@ function renderNeoFindAccountBadges(user, economy) {
    ========================================================= */
 async function syncUserEconomy(user) {
     if (!user || typeof db === "undefined") {
-        return { orbs: Number(localStorage.getItem("userOrbs") || 0), premium: false };
+        userOrbs = 0;
+        return { orbs:0, premium:false, gold:false, plan:"free", offline:true };
     }
 
     const ref = db.collection("users").doc(user.uid);
@@ -5123,9 +5245,8 @@ async function syncUserEconomy(user) {
 
         let orbs = Number(data.orbs);
         if (!Number.isFinite(orbs) || orbs < 0) {
-            // nowe konto zaczyna od 0, saldo z localStorage dałoby się podrobić
+            // A missing balance is not permission to write economy fields from the client.
             orbs = 0;
-            await ref.set({ email: user.email || "", orbs }, { merge: true });
         }
 
         const permanentPremium =
@@ -5165,9 +5286,16 @@ async function syncUserEconomy(user) {
         return economyState;
     } catch (error) {
         console.error("Neo economy sync failed:", error);
+        userOrbs = 0;
+        window.neoPremiumState = { premium:false, premiumUntil:0, gold:false, goldUntil:0, plan:"free" };
+        localStorage.setItem("userOrbs", "0");
+        localStorage.setItem("userPremium", "false");
         return {
-            orbs: Number(localStorage.getItem("userOrbs") || 0),
-            premium: localStorage.getItem("userPremium") === "true"
+            orbs: 0,
+            premium: false,
+            gold: false,
+            plan: "free",
+            offline: true
         };
     }
 }
@@ -5220,6 +5348,17 @@ function neoDeviceLabel() {
         /Chrome\//i.test(ua) ? "Chrome" :
         /Safari\//i.test(ua) ? "Safari" : "Browser";
     return platform + " · " + browser;
+}
+
+async function neoSetupInitialTrustedDevice(user) {
+    if (!NEO_DEVICE_APPROVAL_ENABLED) return false;
+    const initialDeviceId = neoGetDeviceId();
+    await db.collection("users").doc(user.uid).set({
+        trustedDeviceIds: [initialDeviceId],
+        mainTrustedDeviceId: initialDeviceId,
+        trustedDeviceNames: { [initialDeviceId]: neoDeviceLabel() }
+    }, { merge: true });
+    return true;
 }
 
 function neoConnectedDeviceNameMap(data) {
@@ -5316,6 +5455,7 @@ async function renderConnectedDevices() {
 }
 
 async function renameConnectedDevice(deviceId, oldName) {
+    if (!NEO_DEVICE_APPROVAL_ENABLED) return false;
     const user = (typeof auth !== "undefined") ? auth.currentUser : null;
     if (!user) return alert("Please sign in first.");
     let name = prompt("Display name for this device (1–40 characters):", oldName || "");
@@ -5339,6 +5479,7 @@ async function renameConnectedDevice(deviceId, oldName) {
 }
 
 async function disconnectConnectedDevice(deviceId, deviceName) {
+    if (!NEO_DEVICE_APPROVAL_ENABLED) return false;
     const user = (typeof auth !== "undefined") ? auth.currentUser : null;
     if (!user) return alert("Please sign in first.");
     if (!confirm('Disconnect "' + String(deviceName || "this device") + '" from your NeoFind account? It will need approval again to sign in.')) return;
@@ -5409,6 +5550,7 @@ function neoCloseDeviceApprovalPrompt() {
 }
 
 function neoRenderDeviceApprovalRequests(snapshot, user) {
+    if (!NEO_DEVICE_APPROVAL_ENABLED) return false;
     neoEnsureDeviceApprovalUI();
     const container = document.getElementById("neoDeviceApprovalRequests");
     if (!container) return;
@@ -5450,6 +5592,7 @@ function neoRenderDeviceApprovalRequests(snapshot, user) {
 }
 
 async function neoSetDeviceApproval(user, deviceId, status) {
+    if (!NEO_DEVICE_APPROVAL_ENABLED) return false;
     try {
         const userRef = db.collection("users").doc(user.uid);
         const requestRef = userRef.collection("loginApprovals").doc(deviceId);
@@ -5480,6 +5623,7 @@ async function neoSetDeviceApproval(user, deviceId, status) {
 }
 
 function neoStartDeviceApprovalWatcher(user) {
+    if (!NEO_DEVICE_APPROVAL_ENABLED) return false;
     if (neoDeviceApprovalUnsubscribe) neoDeviceApprovalUnsubscribe();
     const requests = db.collection("users").doc(user.uid).collection("loginApprovals");
     neoDeviceApprovalUnsubscribe = requests.where("status", "==", "pending").onSnapshot(snapshot => {
@@ -5593,13 +5737,9 @@ window.register = function () {
     auth.createUserWithEmailAndPassword(email, pass)
         .then(async (userCredential) => {
             try {
-                // Mark the device used to create the account as the first trusted device.
-                const initialDeviceId = neoGetDeviceId();
-                await db.collection("users").doc(userCredential.user.uid).set({
-                    trustedDeviceIds: [initialDeviceId],
-                    mainTrustedDeviceId: initialDeviceId,
-                    trustedDeviceNames: { [initialDeviceId]: neoDeviceLabel() }
-                }, { merge: true });
+                // Device trust requires a backend-issued claim. While that contract is
+                // disabled, registration must not attempt a write that rules reject.
+                await neoSetupInitialTrustedDevice(userCredential.user);
                 await userCredential.user.sendEmailVerification();
                 alert("Account created! Check your email and click the verification link before logging in.");
                 // Wywołanie wysyłki maila powitalnego przez EmailJS
@@ -5727,6 +5867,9 @@ function renderGreeting(){
 
 async function recordNeoVisitStreak(user) {
     if (!user || typeof db === "undefined") return { streak: 0, eligible: false };
+    if (window.NeoFindFeatures?.isDisabled?.("advancements")) {
+        return { streak: 0, eligible: false, reason: "TEMPORARILY_DISABLED" };
+    }
     const date = new Date();
     const todayKey = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
     const yesterdayDate = new Date(date);
@@ -5970,7 +6113,7 @@ function showFavorites(){
     box.innerHTML = favs.map((item, index) => {
         const title = escapeHtml(String(item.title));
         const desc = escapeHtml(String(item.desc || ""));
-        const link = escapeHtml(String(item.link));
+        const link = escapeHtml(neoSafeExternalUrl(item.link) || "#");
 
         return `
             <div class="result" data-favorite-index="${index}">
@@ -6125,8 +6268,8 @@ function handleCommand(e){
             const page = cmd.fn.replace("open_page_", "") + "Box";
             openPanel(page);
         } else if(cmd.fn.startsWith("open_")){
-            const url = cmd.fn.replace("open_", "");
-            if(url.startsWith("https://") || url.startsWith("http://")){
+            const url = neoSafeExternalUrl(cmd.fn.replace("open_", ""));
+            if(url){
                 window.open(url, "_blank");
             } else {
                 log("❌ link must start with https://");
@@ -6153,7 +6296,7 @@ function sendReport(){
     db.collection("reports").add({
         text: text,
         user: auth.currentUser ? auth.currentUser.email : "guest",
-        date: new Date()
+        date: firebase.firestore.FieldValue.serverTimestamp()
     })
     .then(()=>{
         window.showNeoFindPopup("Your bug report has been sent successfully. Thank you for helping improve NeoFind!", { title: "Report sent successfully", icon: "✅", button: "Great!" });
@@ -6179,7 +6322,7 @@ window.sendRating = function () {
         stars: stars,
         text: text,
         user: user ? user.email : "guest",
-        date: new Date()
+        date: firebase.firestore.FieldValue.serverTimestamp()
     })
     .then(() => {
         alert("Thanks for rating!");
@@ -6297,13 +6440,17 @@ function renderCards(items) {
         results.innerHTML = `<div class="instant-box">Nothing found.</div>`;
         return;
     }
-    results.innerHTML = items.map(item => `
+    results.innerHTML = items.map(item => {
+        const link = neoSafeExternalUrl(item.link);
+        const title = escapeHtml(item.title);
+        return `
     <div class="result">
-        <a href="${escapeHtml(item.link)}" target="_blank">${escapeHtml(item.title)}</a>
+        ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${title}</a>` : `<span>${title}</span>`}
         <p>${escapeHtml(item.desc || "")}</p>
         <p>${escapeHtml(item.extra || "")}</p>
     </div>
-    `).join("");
+    `;
+    }).join("");
 }
 
 /* =========================
@@ -6362,25 +6509,6 @@ async function loadChatContacts() {
     }
 }
 let chatListener = null;
-let typingListener = null;
-let friendSeen = null;
-let lastChatSnapshot = null;
-let typingTimeout = null;
-
-function sanitizeKey(email){ return email.replace(/\./g,'_dot_').replace(/@/g,'_at_'); }
-
-function setTyping(active){
-    if(!auth.currentUser || !currentChatFriend) return;
-    const chatId = getChatId(auth.currentUser.email, currentChatFriend);
-    const myKey = sanitizeKey(auth.currentUser.email);
-    if(active){
-        db.collection("chats").doc(chatId).set({ typing: { [myKey]: true } }, { merge: true });
-    } else {
-        const upd = {};
-        upd[`typing.${myKey}`] = firebase.firestore.FieldValue.delete();
-        db.collection("chats").doc(chatId).update(upd).catch(()=>{});
-    }
-}
 
 function openFriends(){
     openPanel("friendsBox", () => {
@@ -6417,21 +6545,8 @@ async function sendFriendRequest(){
         if (typeof trackNeoAdvancementUnique === "function") trackNeoAdvancementUnique("friendRequests", targetEmail);
         status.innerText = "✅ Request sent to " + targetEmail;
         document.getElementById("friendEmailInput").value = "";
-        // The recipient gets a persistent friend-request announcement.
-        // Zaproszenie jest już zapisane, więc błąd powiadomienia nie może wyglądać jak jego porażka.
-        try {
-            const targetSnap = await db.collection("users").where("email","==",targetEmail).get();
-            for(const d of targetSnap.docs){
-                await createUserAnnouncement(d.id, {
-                    title:"New friend request",
-                    body:(user.email || "Someone") + " sent you a friend request.",
-                    type:"friend_request",
-                    from:user.email
-                });
-            }
-        } catch(notifyError) {
-            console.warn("Friend request notification failed:", notifyError);
-        }
+        // Persistent recipient notifications require a trusted backend. The
+        // accepted friend-request document itself remains the source of truth.
     } catch(e) {
         // Istniejącego zaproszenia nie można nadpisać.
         status.innerText = e.code === "permission-denied"
@@ -6500,22 +6615,8 @@ async function loadFriendRequests(){
 async function acceptFriend(docId, fromEmail){
     try {
         await db.collection("friendRequests").doc(docId).update({ status: "accepted" });
-        const acceptedUser = auth.currentUser;
         unlockNeoAdvancement("helloMyFriend");
-        try {
-            const fromSnap = await db.collection("users").where("email","==",fromEmail).get();
-            for(const d of fromSnap.docs){
-                unlockNeoAdvancementForUser(d.id, "helloMyFriend", true);
-                await createUserAnnouncement(d.id, {
-                    title:"Friend request accepted",
-                    body:(acceptedUser?.email || "Someone") + " accepted your friend request.",
-                    type:"friend_accept",
-                    from:acceptedUser?.email
-                });
-            }
-        } catch(notifyError) {
-            console.warn("Friend accept notification failed:", notifyError);
-        }
+        // Cross-user advancements and persistent notices require a trusted backend.
         document.getElementById("friendStatus").innerText = "✅ " + fromEmail + " is now your friend!";
         loadFriendRequests();
         loadFriends();
@@ -6591,42 +6692,18 @@ function openChat(friendEmail){
     });
 
     if(chatListener) chatListener();
-    if(typingListener) { typingListener(); typingListener = null; }
     document.getElementById("chatTypingIndicator").innerHTML = "";
-    friendSeen = null;
-    lastChatSnapshot = null;
 
     const chatId = getChatId(auth.currentUser.email, friendEmail);
 
-    const myKey = sanitizeKey(auth.currentUser.email);
-    db.collection("chats").doc(chatId).set(
-        { lastSeen: { [myKey]: new Date() } },
-        { merge: true }
-    ).catch(() => {});
-
-    const friendKey = sanitizeKey(friendEmail);
-    typingListener = db.collection("chats").doc(chatId).onSnapshot(snap => {
-        const data = snap.data();
-        const isTyping = data && data.typing && data.typing[friendKey];
-        const ind = document.getElementById("chatTypingIndicator");
-        if(isTyping){
-            ind.innerHTML = `${escapeHtml(friendEmail.split('@')[0])} pisze <span class="typing-dot">•</span><span class="typing-dot">•</span><span class="typing-dot">•</span>`;
-        } else {
-            ind.innerHTML = "";
-        }
-        const newFriendSeen = data && data.lastSeen && data.lastSeen[friendKey];
-        if(String(newFriendSeen) !== String(friendSeen)){
-            friendSeen = newFriendSeen;
-            if(lastChatSnapshot) renderChatMessages(lastChatSnapshot, chatId);
-        }
-    });
+    // Presence is read neither from nor written to the disabled chat document.
+    // Message history has its own listener below.
     let chatListenerReady = false;
 
     chatListener = db.collection("chats").doc(chatId)
         .collection("messages")
         .orderBy("date", "asc")
         .onSnapshot(snapshot => {
-            lastChatSnapshot = snapshot;
             renderChatMessages(snapshot, chatId);
 
             if (chatListenerReady) {
@@ -6638,7 +6715,7 @@ function openChat(friendEmail){
                             if (Notification.permission === 'granted') {
                                 new Notification(msg.fromName || msg.from.split('@')[0], {
                                     body: msg.imageUrl ? '📷 Zdjęcie' : (msg.text || ''),
-                                    icon: '/NeoFind/icon_round.png'
+                                    icon: './icon_round.png'
                                 });
                             }
                         }
@@ -6657,21 +6734,16 @@ function renderChatMessages(snapshot, chatId) {
         const msg = doc.data();
         const msgId = doc.id;
         const isMe = msg.from === auth.currentUser.email;
+        const mediaUrl = neoSafeExternalUrl(msg.type === "audio" ? msg.url : msg.imageUrl);
         const content = msg.type === "audio"
-    ? `<audio controls src="${escapeHtml(msg.url || '')}" style="max-width:200px; border-radius:10px;"></audio>`
+    ? (mediaUrl ? `<audio controls src="${escapeHtml(mediaUrl)}" style="max-width:200px; border-radius:10px;"></audio>` : "")
     : msg.imageUrl
-        ? `<img src="${escapeHtml(msg.imageUrl)}" class="chat-img" onclick="window.open(this.src,'_blank')">`
+        ? (mediaUrl ? `<img src="${escapeHtml(mediaUrl)}" class="chat-img" onclick="window.open(this.src,'_blank')">` : "")
             : renderNeoChatText(msg.text || '');
 
-        let tick = "";
-        if(isMe && msg.date){
-            const msgDate = msg.date.toDate ? msg.date.toDate() : new Date(msg.date);
-            const seenDate = friendSeen && (friendSeen.toDate ? friendSeen.toDate() : new Date(friendSeen));
-            const isRead = seenDate && seenDate > msgDate;
-            tick = isRead
-                ? `<span style="color:#00c8a0;font-size:10px;margin-left:3px;">✓✓</span>`
-                : `<span style="color:rgba(255,255,255,0.3);font-size:10px;margin-left:3px;">✓</span>`;
-        }
+        const tick = isMe && msg.date
+            ? `<span style="color:rgba(255,255,255,0.3);font-size:10px;margin-left:3px;">✓</span>`
+            : "";
 
         box.innerHTML += `
             <div class="chat-row ${isMe ? 'chat-row-me' : 'chat-row-them'}">
@@ -6729,34 +6801,15 @@ function chatDisplayName(){
     return u.displayName ? u.displayName : u.email.split('@')[0];
 }
 
-// zmiana nazwy wyświetlanej (Firebase updateProfile)
+// Jeden edytor nazwy: NeoSocial zapisuje profil publiczny i Firebase Auth.
 async function changeDisplayName(){
-    const u = auth.currentUser;
-    if(!u) return;
-    let name = prompt("Nowa nazwa wyświetlana (imię lub pseudonim):", u.displayName || "");
-    if(name === null) return;
-    name = name.trim();
-    if(!name){ alert("Nazwa nie może być pusta."); return; }
-    if(name.length > 20){ alert("Maksymalnie 20 znaków."); return; }
-    try {
-        await u.updateProfile({ displayName: name });
-        if (typeof trackNeoAdvancementProgress === "function") trackNeoAdvancementProgress("displayNames");
-        const span = document.getElementById("accountName");
-        if(span) span.innerText = name;
-        const badgeBox = document.getElementById("accountBadges");
-        if (badgeBox) {
-            badgeBox.innerHTML = neoBadgeHtml(
-                getNeoUserBadgeTypes(
-                    u,
-                    Number(localStorage.getItem("userOrbs") || 0)
-                )
-            );
-        }
-        renderGreeting();
-        alert("Zapisano nazwę: " + name);
-    } catch(e){
-        alert("Błąd zapisu nazwy: " + e.message);
+    if (!auth.currentUser) return;
+    if (typeof window.openNeoSocialProfile === "function") {
+        if (typeof closeAllPanels === "function") closeAllPanels();
+        await window.openNeoSocialProfile();
+        return;
     }
+    alert("Open NeoSocial → Profile to change your display name.");
 }
 
 async function sendChatMessage(){
@@ -6784,8 +6837,6 @@ async function sendChatMessage(){
     );
 
     input.value = "";
-    clearTimeout(typingTimeout);
-    setTyping(false);
 
     const chatId = getChatId(auth.currentUser.email, currentChatFriend);
 
@@ -6796,23 +6847,11 @@ async function sendChatMessage(){
                 from: auth.currentUser.email,
                 fromName: chatDisplayName(),
                 text: text,
-                date: new Date()
+                date: firebase.firestore.FieldValue.serverTimestamp()
             });
         if (typeof trackNeoAdvancementProgress === "function") trackNeoAdvancementProgress("chatMessages");
-        // Wiadomość jest już wysłana, więc błąd powiadomienia nie może wyglądać jak jej porażka.
-        try {
-            const recipientSnap = await db.collection("users").where("email","==",currentChatFriend).get();
-            for(const d of recipientSnap.docs){
-                await createUserAnnouncement(d.id, {
-                    title:"New chat message",
-                    body:auth.currentUser.email + " sent you a message.",
-                    type:"chat_message",
-                    from:auth.currentUser.email
-                });
-            }
-        } catch(notifyError) {
-            console.warn("Chat notification failed:", notifyError);
-        }
+        // The message document is the source of truth. Persistent push notices
+        // require a trusted backend; an open chat can still show local notifications.
     } catch(e) {
         input.value = text;
         alert("Error sending: " + e.message);
@@ -6820,6 +6859,10 @@ async function sendChatMessage(){
 }
 
 async function uploadChatImage(input) {
+    if(window.NeoFindFeatures.guard("chatMedia")){
+        input.value = "";
+        return;
+    }
     const file = input.files[0];
     input.value = "";
     if (!file) return;
@@ -7595,6 +7638,7 @@ function updateLanguage(){
     upd("reportText", t.reportPh, "placeholder");
     upd("reportSendBtn", t.send);
     upd("reportCloseBtn", t.close);
+    upd("privacyCloseBtn", t.close);
 
     // news panel
     upd("newsCloseBtn", t.close);
@@ -7862,13 +7906,6 @@ const KONAMI = ["ArrowUp","ArrowUp","ArrowDown","ArrowDown",
                  "ArrowLeft","ArrowRight","ArrowLeft","ArrowRight","b","a"];
 let pos = 0;
 
-document.getElementById("chatInput").addEventListener("input", function(){
-    if(!currentChatFriend) return;
-    setTyping(true);
-    clearTimeout(typingTimeout);
-    typingTimeout = setTimeout(() => setTyping(false), 3000);
-});
-
 document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { closeAllPanels(); return; }
     if (e.key === KONAMI[pos]) {
@@ -7933,13 +7970,6 @@ async function editMessage(chatId, msgId){
     });
 }
 
-// PWA
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js")
-    .then(() => console.log("SW OK"))
-    .catch(err => console.log("SW ERROR", err));
-}
-
 // Enter = Pierwszy wynik
 document.getElementById("search").addEventListener("keydown", function(e){
     if(e.key === "Enter"){
@@ -7947,7 +7977,8 @@ document.getElementById("search").addEventListener("keydown", function(e){
         if (query && typeof updateMissionProgress === "function") updateMissionProgress("search");
         const firstLink = document.querySelector("#results .result a");
         if(firstLink){
-            window.open(firstLink.href, "_blank");
+            const url = neoSafeExternalUrl(firstLink.href);
+            if(url) window.open(url, "_blank");
         }
     }
 });
@@ -7971,6 +8002,7 @@ let audioChunks = [];
 let isRecording = false;
 
 async function startRecording(){
+    if(window.NeoFindFeatures.guard("chatMedia")) return;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     mediaRecorder = new MediaRecorder(stream);
     audioChunks = [];
@@ -7996,6 +8028,7 @@ function stopRecording(){
 }
 
 async function sendVoiceMessage() {
+    if(window.NeoFindFeatures.guard("chatMedia")) return;
     try {
         const blob = await stopRecording();
         const ref = storage.ref(`voiceMessages/${Date.now()}.webm`);
@@ -8016,6 +8049,7 @@ async function sendVoiceMessage() {
 }
 
 async function toggleRecording(){
+    if(window.NeoFindFeatures.guard("chatMedia")) return;
     const btn = document.getElementById("voiceBtn");
     if(!isRecording){
         try {
@@ -8033,7 +8067,7 @@ async function toggleRecording(){
 }
 
 const NEO_CHAT_EMOJI_NAMES=new Set(["firework","web","crown","dev","check","orb","code","hello","no","yes","reset","file","download","more"]);
-function renderNeoChatText(rawText){let html=escapeHtml(String(rawText||'')).replace(':)','🙂').replace(':D','😄').replace(':(','😢').replace(';)','😉').replace('xD','😂').replace('<3','❤️').replace(':|','😕').replace('gg','👍 gg').replace('lol','😂').replace('noob','good job').replace('@Adrian_dev','@Owner').replace('/shrug','¯\\_(ツ)_/¯');return html.replace(/:([a-z]+):/g,(match,name)=>NEO_CHAT_EMOJI_NAMES.has(name)?'<img class="neo-custom-emoji" src="/assets/neofind-emojis/'+name+'.svg" alt=":'+name+':" title=":'+name+':">':match);}
+function renderNeoChatText(rawText){let html=escapeHtml(String(rawText||'')).replace(':)','🙂').replace(':D','😄').replace(':(','😢').replace(';)','😉').replace('xD','😂').replace('<3','❤️').replace(':|','😕').replace('gg','👍 gg').replace('lol','😂').replace('noob','good job').replace('@Adrian_dev','@Owner').replace('/shrug','¯\\_(ツ)_/¯');return html.replace(/:([a-z]+):/g,(match,name)=>NEO_CHAT_EMOJI_NAMES.has(name)?'<img class="neo-custom-emoji" src="./assets/neofind-emojis/'+name+'.svg" alt=":'+name+':" title=":'+name+':">':match);}
 function showEmojiTab(tab){const a=document.getElementById("standardEmojiGrid"),b=document.getElementById("neoEmojiGrid");if(!a||!b)return;a.style.display=tab==="standard"?"flex":"none";b.style.display=tab==="neofind"?"flex":"none";document.querySelectorAll(".neo-emoji-tab").forEach(x=>x.classList.toggle("active",x.textContent.trim()===(tab==="standard"?"Emoji":"NeoFind")));}
 function insertNeoEmoji(name){if(NEO_CHAT_EMOJI_NAMES.has(name))insertEmoji(':'+name+':');}
 // przycisk emoji w czacie
@@ -8801,6 +8835,10 @@ async function saveNeoAiMessage(chatId,role,content){
     await db.collection("neoAiChats").doc(chatId).collection("messages").add({uid:u.uid,role,content,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
 }
 
+function neoAiNormalizedChatTitle(value){
+    return String(value??"").trim().slice(0,100);
+}
+
 async function ensureNeoAiChat(title){
     const u=neoAiRequireLogin(); if(!u)return null;
     if(neoAiCurrentChatId){
@@ -8808,7 +8846,7 @@ async function ensureNeoAiChat(title){
         if(existing.exists&&existing.data().uid===u.uid)return neoAiCurrentChatId;
         neoAiCurrentChatId=null;
     }
-    const ref=await db.collection("neoAiChats").add({uid:u.uid,title:String(title||"New chat").slice(0,100),pinned:false,createdAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    const ref=await db.collection("neoAiChats").add({uid:u.uid,title:neoAiNormalizedChatTitle(title)||"New chat",pinned:false,createdAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
     neoAiCurrentChatId=ref.id; return ref.id;
 }
 
@@ -8817,15 +8855,19 @@ async function touchNeoAiChat(chatId,title){
     const ref=db.collection("neoAiChats").doc(chatId), snap=await ref.get(); if(!snap.exists||snap.data().uid!==u.uid)return;
     const data=snap.data();
     const update={updatedAt:firebase.firestore.FieldValue.serverTimestamp()};
-    if((!data.title||data.title==="New chat")&&title)update.title=String(title).slice(0,100);
+    const normalizedTitle=neoAiNormalizedChatTitle(title);
+    if((!data.title||data.title==="New chat")&&normalizedTitle)update.title=normalizedTitle;
     await ref.update(update);
 }
 
 async function renameNeoAiChat(id,currentTitle){
     const u=neoAiRequireLogin();if(!u)return;
-    const name=prompt("Nowa nazwa czatu:",currentTitle||"New chat");if(!name)return;
+    const name=prompt("Nowa nazwa czatu:",currentTitle||"New chat");
+    if(name===null)return;
+    const title=neoAiNormalizedChatTitle(name);
+    if(!title){alert("Chat name cannot be empty.");return;}
     const ref=db.collection("neoAiChats").doc(id),snap=await ref.get();if(!snap.exists||snap.data().uid!==u.uid)return;
-    await ref.update({title:name.trim().slice(0,100),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});await loadNeoAiChats();
+    await ref.update({title,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});await loadNeoAiChats();
 }
 async function toggleNeoAiChatPin(id,pinned){
     const u=neoAiRequireLogin();if(!u)return;
@@ -8885,7 +8927,13 @@ async function renderNeoAiShopping(query){
         const offers=Array.isArray(data)?data:(data.offers||data.results||data.products||[]);
         if(!offers.length){box.innerHTML+='<div class="chat-row chat-row-them"><span class="chat-sender">Neo</span><div class="chat-msg-them">Nie znaleziono ofert.</div></div>';return;}
         const wrap=document.createElement("div");wrap.className="chat-row chat-row-them";const inner=document.createElement("div");inner.className="chat-msg-them";
-        inner.innerHTML='<div>Oferty dla: <strong>'+escapeHtml(query)+'</strong></div><div class="neo-shopping">'+offers.slice(0,12).map(o=>{const name=o.name||o.title||"Oferta";const price=o.price||o.priceText||o.cost||"Brak ceny";const domain=o.domain||(()=>{try{return new URL(o.url||o.link).hostname.replace(/^www\./,"")}catch(e){return "brak domeny"}})();const url=o.url||o.link||o.offerUrl||"#";return '<div class="neo-offer"><div class="neo-offer-name">'+escapeHtml(name)+'</div><div class="neo-offer-meta">'+escapeHtml(String(price))+' · '+escapeHtml(domain)+'</div>'+(url!=="#"?'<a class="neo-offer-btn" href="'+escapeHtml(url)+'" target="_blank" rel="noopener noreferrer">Go to offer</a>':'')+'</div>';}).join("")+'</div>';
+        inner.innerHTML='<div>Oferty dla: <strong>'+escapeHtml(query)+'</strong></div><div class="neo-shopping">'+offers.slice(0,12).map(o=>{
+            const name=o.name||o.title||"Oferta";
+            const price=o.price||o.priceText||o.cost||"Brak ceny";
+            const url=neoSafeExternalUrl(o.url||o.link||o.offerUrl);
+            const domain=url?new URL(url).hostname.replace(/^www\./,""):"brak domeny";
+            return '<div class="neo-offer"><div class="neo-offer-name">'+escapeHtml(name)+'</div><div class="neo-offer-meta">'+escapeHtml(String(price))+' · '+escapeHtml(domain)+'</div>'+(url?'<a class="neo-offer-btn" href="'+escapeHtml(url)+'" target="_blank" rel="noopener noreferrer">Go to offer</a>':'')+'</div>';
+        }).join("")+'</div>';
         wrap.appendChild(inner);box.appendChild(wrap);box.scrollTop=box.scrollHeight;
     }catch(e){typing.remove();box.innerHTML+='<div class="chat-row chat-row-them"><span class="chat-sender">Neo</span><div class="chat-msg-them">Nie udało się pobrać ofert.</div></div>';}
 }
@@ -9013,7 +9061,10 @@ auth.onAuthStateChanged(async (user) => {
 
 // Nowa funkcja wyświetlająca czerwony ekran blokady (Permanent Ban) + KONFETTI
 function triggerCustomLockScreen(userEmail, blockReason) {
-    const mailtoLink = `mailto:support.neofind@gmail.com?subject=Security%20Block%20Appeal&body=Hello,%0D%0A%0D%0AMy%20account%20(${userEmail})%20has%20been%20blocked.%20Reason:%20${encodeURIComponent(blockReason)}`;
+    const safeUserEmail = String(userEmail ?? "");
+    const safeBlockReason = String(blockReason ?? "");
+    const mailtoBody = "Hello,\r\n\r\nMy account (" + safeUserEmail + ") has been blocked.\r\nReason: " + safeBlockReason;
+    const mailtoLink = `mailto:support.neofind@gmail.com?subject=Security%20Block%20Appeal&body=${encodeURIComponent(mailtoBody)}`;
 
     document.documentElement.innerHTML = `
     <head>
@@ -9035,10 +9086,10 @@ function triggerCustomLockScreen(userEmail, blockReason) {
             <h1>🛑 NeoFind Security Action</h1>
             <p>Your access to NeoFind has been restricted by the automated security system.</p>
             <div class="reason-box">
-                <b>Reason:</b> ${blockReason}
+                <b>Reason:</b> ${escapeHtml(safeBlockReason)}
             </div>
-            <p>Target ID: <span class="email-badge">${userEmail}</span></p>
-            <a href="${mailtoLink}" class="support-btn">📩 Contact with support</a>
+            <p>Target ID: <span class="email-badge">${escapeHtml(safeUserEmail)}</span></p>
+            <a href="${escapeHtml(mailtoLink)}" class="support-btn">📩 Contact with support</a>
         </div>
     
 
@@ -9168,7 +9219,7 @@ function checkGlobalTimeLock() {
             <div class="lock-box" id="neoParentalLock">
                 <h1>🔒 Access Restricted</h1>
                 <p>NeoFind is locked by Parental Control during this time period.</p>
-                <p style="font-size: 0.9rem;">Locked from: <b>${currentUserPCData.timeStart}</b> to: <b>${currentUserPCData.timeEnd}</b></p>
+                <p style="font-size: 0.9rem;">Locked from: <b>${escapeHtml(currentUserPCData.timeStart)}</b> to: <b>${escapeHtml(currentUserPCData.timeEnd)}</b></p>
                 <button onclick="window.disableParentalControl()">Unlock (Parent Only)</button>
                 <br><button onclick="window.forgotParentalPin()">Forgot PIN?</button>
             </div>
@@ -9384,7 +9435,7 @@ function renderParentalControlUI() {
         container.innerHTML = `
             <h3 style="margin-top:0; color: #4da6ff;">🛡️ Parental Control Settings</h3>
             <p style="color: #22c55e; font-weight: bold;">✓ Protection is currently ACTIVE in the Cloud.</p>
-            <p style="font-size: 0.9rem; color: #a1a1aa;">SafeSearch active. App blocked between ${currentUserPCData.timeStart} and ${currentUserPCData.timeEnd}.</p>
+            <p style="font-size: 0.9rem; color: #a1a1aa;">SafeSearch active. App blocked between ${escapeHtml(currentUserPCData.timeStart)} and ${escapeHtml(currentUserPCData.timeEnd)}.</p>
             <p style="font-size: 0.8rem; color: #a1a1aa;">A helper for parents, not a hard lock. A child who knows the account password can turn it off.</p>
             <button onclick="window.disableParentalControl()" style="background: #ef4444; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-family: inherit;">Disable Protection</button>
             <button onclick="window.forgotParentalPin()" style="background: transparent; color: #4da6ff; border: none; text-decoration: underline; cursor: pointer; margin-left: 10px; font-family: inherit;">Forgot PIN?</button>
@@ -9489,7 +9540,7 @@ if (typeof auth !== 'undefined') {
 })();
 // --- ROUTING DLA /settings ---
 (function(){
-    if(window.location.pathname === "/settings"){
+    if(window.location.pathname.endsWith("/settings")){
         const start = () => openSettings(false);
         if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once:true });
         else start();
@@ -9676,7 +9727,7 @@ if (typeof auth !== 'undefined') {
 
                 </div>
 
-                <a href="/" class="btn">Thanks for reading</a>
+                <a href="./" class="btn">Thanks for reading</a>
 
             </div>
 
@@ -9697,15 +9748,8 @@ if (typeof auth !== 'undefined') {
     const urlParams = new URLSearchParams(window.location.search);
     const pageParam = urlParams.get("p");
 
-    // ============================================================
-    // USTAW TUTAJ EMAILE ADMINISTRACJI
-    // ============================================================
-
-    const adminEmails = [
-        "support.neofind@gmail.com",
-        "adrian.wilczek@hotmail.com",
-        "michal.wilkowski@gmail.com"
-    ];
+    // Use the same administrator contract as the rest of the app and Firestore.
+    const adminEmails = ADMIN_EMAILS;
 
     // ============================================================
     // KATEGORIE SUPPORTU
@@ -9916,7 +9960,7 @@ if (typeof auth !== 'undefined') {
                             NeoFind Administration.
                         </p>
 
-                        <a href="/" class="btn">
+                        <a href="./" class="btn">
                             Back to NeoFind
                         </a>
 
@@ -10362,7 +10406,7 @@ if (typeof auth !== 'undefined') {
                             }
 
                             <a
-                                href="/"
+                                href="./"
                                 class="back-btn"
                                 style="
                                     display:block;
@@ -11546,7 +11590,7 @@ if (typeof auth !== 'undefined') {
                     </ul>
                     <p></p>
                 </div>
-                <a href="/" class="btn">Thanks for reading</a>
+                <a href="./" class="btn">Thanks for reading</a>
             </div>
         </body>`;
         window.stop();
@@ -11559,11 +11603,11 @@ if (typeof auth !== 'undefined') {
  const nums={"about-us":"01","our-target":"02","user-safety":"03","our-history":"04","contact-us":"05"};
  const html='<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b101a"><title>About NeoFind</title><style>'+
  '*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 15% 0%,#16334a 0,transparent 42%),radial-gradient(ellipse at 100% 100%,#211633 0,transparent 38%),#080c13;color:#f3f6fb;font-family:Inter,Arial,sans-serif}a{color:inherit}.shell{max-width:1180px;margin:auto;padding:28px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:8px 0 28px;border-bottom:1px solid #ffffff18}.brand{font-size:24px;font-weight:800;letter-spacing:-1px;text-decoration:none}.brand span{color:#54b5ff}.back{font-size:13px;color:#b9c5d6;text-decoration:none;border:1px solid #ffffff24;padding:10px 14px;border-radius:10px}.layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:54px;padding:54px 0 60px}.side-label{font-size:10px;letter-spacing:2px;color:#8291a7;font-weight:700;margin:3px 0 17px}.nav{display:flex;flex-direction:column;gap:7px}.nav button{display:flex;align-items:center;gap:12px;text-align:left;padding:13px 14px;background:transparent;border:1px solid transparent;border-radius:11px;color:#9eacbf;font:inherit;font-size:13px;cursor:pointer}.nav button:hover{background:#ffffff08;color:#fff}.nav button.active{background:#4ca4ff19;border-color:#4ca4ff40;color:#fff}.num{font-size:10px;color:#71849b}.active .num{color:#65bdff}.main{max-width:760px;min-width:0}.eyebrow{color:#62bdff;font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase}h1{font-size:clamp(34px,5vw,55px);line-height:1.08;letter-spacing:-2px;margin:22px 0}.intro{font-size:17px;line-height:1.85;color:#b6c2d2}.rule{height:1px;background:#ffffff19;margin:32px 0}.copy{font-size:14px;line-height:1.95;color:#aab6c7}.copy p{margin:0 0 18px}.note{margin-top:24px;padding:15px 17px;border-left:2px solid #4da6ff;background:#54b5ff0e;font-size:12px;line-height:1.8;color:#9baec4}.contact-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;margin-top:30px;padding:22px;border:1px solid #ffffff20;background:#ffffff06;border-radius:14px}.contact-card strong{display:block;font-size:14px;margin-bottom:6px}.contact-card span{font-size:12px;color:#8e9db2}.primary{display:inline-block;padding:12px 17px;background:#eaf5ff;color:#09111b;border-radius:9px;text-decoration:none;font-size:12px;font-weight:800}footer{display:flex;justify-content:space-between;gap:15px;border-top:1px solid #ffffff18;padding:20px 0 0;color:#718096;font-size:11px}@media(max-width:760px){.shell{padding:18px}.layout{grid-template-columns:1fr;gap:30px;padding:34px 0 42px}.nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.nav button{padding:11px 9px;font-size:12px}.num{display:none}h1{letter-spacing:-1px}.intro{font-size:15px}footer{flex-direction:column}}'+
- '</style></head><body><div class="shell"><header class="topbar"><a class="brand" href="/">Neo<span>Find</span></a><a class="back" href="/">Back to NeoFind ↗</a></header><div class="layout"><aside><div class="side-label">INFORMATION CENTER</div><nav class="nav" id="aboutNav"></nav></aside><main class="main" id="aboutContent" aria-live="polite"></main></div><footer><span>© 2026 NeoFind. All rights reserved.</span><span>Information about the platform and its principles.</span></footer></div></body></html>';
+ '</style></head><body><div class="shell"><header class="topbar"><a class="brand" href="./">Neo<span>Find</span></a><a class="back" href="./">Back to NeoFind ↗</a></header><div class="layout"><aside><div class="side-label">INFORMATION CENTER</div><nav class="nav" id="aboutNav"></nav></aside><main class="main" id="aboutContent" aria-live="polite"></main></div><footer><span>© 2026 NeoFind. All rights reserved.</span><span>Information about the platform and its principles.</span></footer></div></body></html>';
  document.documentElement.innerHTML=html;
  const nav=document.getElementById("aboutNav"),content=document.getElementById("aboutContent");
  nav.innerHTML=Object.keys(data).map(k=>'<button type="button" data-section="'+k+'"><span class="num">'+nums[k]+'</span><span>'+data[k].label+'</span></button>').join("");
- function render(k){const x=data[k]||data["about-us"];document.title=x.label+" | NeoFind";nav.querySelectorAll("button").forEach(b=>{const active=b.dataset.section===k;b.classList.toggle("active",active);b.setAttribute("aria-current",active?"page":"false")});content.innerHTML='<div class="eyebrow">'+x.eyebrow+'</div><h1>'+x.title+'</h1><div class="intro">'+x.p[0]+'</div><div class="rule"></div><div class="copy">'+x.p.slice(1).map(p=>'<p>'+p+'</p>').join("")+'</div>'+(x.demo?"<div style=\"background:#fff;color:#000;font-family:Arial,sans-serif;text-align:center;margin-top:30px;padding:50px 12px 28px;box-sizing:border-box\"><h1 style=\"font-size:2em;margin-block:0.67em;font-weight:bold\">🔎 Wyszukiwarka</h1><input type=\"text\" id=\"prototypeSearch\" placeholder=\"Wpisz coś...\" style=\"padding:10px;width:300px;max-width:calc(100% - 24px);box-sizing:content-box;font:13.3333px Arial\"><ul id=\"prototypeList\" style=\"padding:0;margin:1em 0;list-style:none\"><li style=\"list-style:none;margin:5px\">Minecraft</li><li style=\"list-style:none;margin:5px\">Roblox</li><li style=\"list-style:none;margin:5px\">War Thunder</li><li style=\"list-style:none;margin:5px\">The Long Drive</li><li style=\"list-style:none;margin:5px\">JavaScript</li><li style=\"list-style:none;margin:5px\">Python</li></ul></div>":"")+(x.note?'<div class="note">'+x.note+'</div>':"")+(x.contact?'<div class="contact-card"><div><strong>NeoFind Support</strong><span>Account assistance, technical issues and safety reports.</span></div><a class="primary" href="/?p=support">Open Support ↗</a></div>':"");if(x.demo){const input=content.querySelector("#prototypeSearch");const items=content.querySelectorAll("#prototypeList li");input.addEventListener("input",function(){const value=input.value.toLowerCase();items.forEach(function(item){item.style.display=item.textContent.toLowerCase().includes(value)?"":"none"})})}}
+ function render(k){const x=data[k]||data["about-us"];document.title=x.label+" | NeoFind";nav.querySelectorAll("button").forEach(b=>{const active=b.dataset.section===k;b.classList.toggle("active",active);b.setAttribute("aria-current",active?"page":"false")});content.innerHTML='<div class="eyebrow">'+x.eyebrow+'</div><h1>'+x.title+'</h1><div class="intro">'+x.p[0]+'</div><div class="rule"></div><div class="copy">'+x.p.slice(1).map(p=>'<p>'+p+'</p>').join("")+'</div>'+(x.demo?"<div style=\"background:#fff;color:#000;font-family:Arial,sans-serif;text-align:center;margin-top:30px;padding:50px 12px 28px;box-sizing:border-box\"><h1 style=\"font-size:2em;margin-block:0.67em;font-weight:bold\">🔎 Wyszukiwarka</h1><input type=\"text\" id=\"prototypeSearch\" placeholder=\"Wpisz coś...\" style=\"padding:10px;width:300px;max-width:calc(100% - 24px);box-sizing:content-box;font:13.3333px Arial\"><ul id=\"prototypeList\" style=\"padding:0;margin:1em 0;list-style:none\"><li style=\"list-style:none;margin:5px\">Minecraft</li><li style=\"list-style:none;margin:5px\">Roblox</li><li style=\"list-style:none;margin:5px\">War Thunder</li><li style=\"list-style:none;margin:5px\">The Long Drive</li><li style=\"list-style:none;margin:5px\">JavaScript</li><li style=\"list-style:none;margin:5px\">Python</li></ul></div>":"")+(x.note?'<div class="note">'+x.note+'</div>':"")+(x.contact?'<div class="contact-card"><div><strong>NeoFind Support</strong><span>Account assistance, technical issues and safety reports.</span></div><a class="primary" href="./?p=support">Open Support ↗</a></div>':"");if(x.demo){const input=content.querySelector("#prototypeSearch");const items=content.querySelectorAll("#prototypeList li");input.addEventListener("input",function(){const value=input.value.toLowerCase();items.forEach(function(item){item.style.display=item.textContent.toLowerCase().includes(value)?"":"none"})})}}
  nav.addEventListener("click",function(ev){const b=ev.target.closest("button[data-section]");if(b)render(b.dataset.section)});render("about-us");window.stop();
 })();
 
@@ -11849,6 +11893,7 @@ window.toggleApiPanel = function() {
 
 // 2. Generowanie nowego klucza w bazie Firestore
 window.generateApiKey = async function() {
+    if(window.NeoFindFeatures.guard("apiKeyCreation")) return { ok:false, error:"TEMPORARILY_DISABLED" };
     const user = auth.currentUser;
     if (!user) return alert("Musisz być zalogowany!");
 
@@ -12259,6 +12304,9 @@ async function validateAndTrackApiKey(apiKey) {
     // Reguły Firestore sprawdzają odstęp od poprzedniego otwarcia i wysokość nagrody,
     // więc nie da się dopisać sobie orbs z konsoli przeglądarki.
     async function claimChestInCloud(user, reward) {
+        if (window.NeoFindFeatures.guard("shopActions", false)) {
+            return { status: "unavailable", error: "TEMPORARILY_DISABLED" };
+        }
 
         const ref = db.collection("users").doc(user.uid);
 
@@ -12309,6 +12357,7 @@ async function validateAndTrackApiKey(apiKey) {
     let chestBusy = false;
 
     window.openNeoDailyChest = async function () {
+        if (window.NeoFindFeatures.guard("shopActions")) return false;
 
         const chest =
             document.getElementById(
@@ -12424,6 +12473,12 @@ async function validateAndTrackApiKey(apiKey) {
 
         if (!chest) return;
 
+        if (window.NeoFindFeatures?.isDisabled?.("shopActions")) {
+            chest.style.display = "none";
+            chest.setAttribute("aria-disabled", "true");
+            chest.title = window.NeoFindFeatures.message("shopActions");
+            return;
+        }
 
         chest.addEventListener(
             "click",
@@ -12613,6 +12668,7 @@ function updateMissionProgress(type) {
 }
 
 async function claimReward(id) {
+    if(window.NeoFindFeatures.guard("advancements")) return;
     const data = initDailyMissions();
     const m = data.missions.find(x => x.id === id);
 
@@ -12633,6 +12689,7 @@ async function claimReward(id) {
 }
 
 async function addOrbsToCloud(amount) {
+    if(window.NeoFindFeatures.guard("advancements", false)) return false;
     const user = (typeof auth !== "undefined") ? auth.currentUser : null;
     if (!user || typeof db === "undefined") return false;
 
@@ -12683,7 +12740,9 @@ function renderMissions() {
         if (m.claimed) {
             btn = `<span>Claimed ✓</span>`;
         } else if (m.progress >= m.target) {
-            btn = `<button onclick="claimReward('${m.id}')">Claim +${m.reward}🔮</button>`;
+            btn = window.NeoFindFeatures.isDisabled("advancements")
+                ? `<button disabled title="${escapeHtml(window.NeoFindFeatures.message("advancements"))}">Claim +${m.reward}🔮 (unavailable)</button>`
+                : `<button onclick="claimReward('${m.id}')">Claim +${m.reward}🔮</button>`;
         }
 
         container.innerHTML += `
@@ -12779,6 +12838,12 @@ function renderOrbChestInventory() {
         chestItem("rare", "🎁", "Rare Chest") +
         chestItem("epic", "💎", "Epic Chest") +
         chestItem("neofind", "🌌", "NeoFind Chest");
+    if(window.NeoFindFeatures.isDisabled("shopActions")){
+        el.querySelectorAll("button[data-open-owned-chest]").forEach(button => {
+            button.disabled = true;
+            button.title = window.NeoFindFeatures.message("shopActions");
+        });
+    }
 
     // Use delegated clicks so inventory buttons keep working after every re-render.
     if (!el.dataset.chestClickBound) {
@@ -12993,6 +13058,7 @@ function showNeoPurchaseReceipt(receipt, onClose) {
 }
 
 async function buyOrbChest(type) {
+    if(window.NeoFindFeatures.guard("shopActions")) return false;
     const user = auth.currentUser, def = ORB_CHEST_DEFINITIONS[type];
     if (!user || !def) { alert("You must be logged in."); return; }
     try {
@@ -13077,6 +13143,7 @@ function closeOrbChestChances() {
 }
 
 function openOrbChestModal(type) {
+    if(window.NeoFindFeatures.guard("shopActions")) return;
     if (!ORB_CHEST_DEFINITIONS[type]) return;
     selectedOrbChestType = type;
     const modal = document.getElementById("orbChestModal");
@@ -13214,6 +13281,7 @@ function showLuckyBoyRevealAnimation() {
 }
 
 async function openOwnedOrbChest() {
+    if(window.NeoFindFeatures.guard("shopActions")) return false;
     const user = auth.currentUser;
     const type = selectedOrbChestType;
     if (!user || !type || orbChestOpening) return;
@@ -13411,6 +13479,7 @@ if (document.readyState === "loading") {
 }
 
 async function buyPremiumWithOrbs() {
+    if(window.NeoFindFeatures.guard("shopActions")) return false;
     const price = getNeoFindPremiumOrbPrice();
     const ownerEmail = "adrian.wilczek@hotmail.com";
     const ownerShare = Math.floor(price * 0.25);
@@ -13478,6 +13547,7 @@ async function buyPremiumWithOrbs() {
 }
 
 async function buyGoldWithOrbs() {
+    if(window.NeoFindFeatures.guard("shopActions")) return false;
     const price = 2500;
     const ownerEmail = "adrian.wilczek@hotmail.com";
     const ownerShare = 625;
@@ -13538,6 +13608,7 @@ async function buyGoldWithOrbs() {
 }
 
 function openPremiumTrial() {
+    if(window.NeoFindFeatures.guard("shopActions")) return;
     const box = document.getElementById("premiumTrialBox");
     const checkbox = document.getElementById("premiumTrialAccept");
     const status = document.getElementById("premiumTrialStatus");
@@ -13552,6 +13623,7 @@ function closePremiumTrial() {
 }
 
 async function startPremiumTrial() {
+    if(window.NeoFindFeatures.guard("shopActions")) return false;
     const user = (typeof auth !== "undefined") ? auth.currentUser : null;
     const checkbox = document.getElementById("premiumTrialAccept");
     const status = document.getElementById("premiumTrialStatus");
@@ -13712,6 +13784,7 @@ async function refreshShopRewardStatus() {
 }
 
 async function redeemCode(code) {
+    if(window.NeoFindFeatures.guard("shopActions", false)) return { status:"unavailable", error:"TEMPORARILY_DISABLED" };
     const user = auth.currentUser;
     if (!user) return { status: "not_logged" };
 
@@ -13814,6 +13887,10 @@ async function redeemCodeFromPanel() {
     const input = document.getElementById("redeemCodeInput");
     const status = document.getElementById("redeemCodeStatus");
     if (!input || !status) return;
+    if (window.NeoFindFeatures.isDisabled("shopActions")) {
+        status.textContent = window.NeoFindFeatures.message("shopActions");
+        return;
+    }
 
     status.style.color = "#4da6ff";
     status.textContent = "Checking code...";
@@ -13903,7 +13980,12 @@ async function giveOrbsToUser() {
                         at: Date.now()
                     }
                 });
-                await createUserAnnouncement(doc.id, "Admin gave you Orbs", "You received " + amount + " Orbs from an admin.", "admin_orbs");
+                await createUserAnnouncement(doc.id, {
+                    title: "Admin gave you Orbs",
+                    body: "You received " + amount + " Orbs from an admin.",
+                    type: "admin_orbs",
+                    from: auth.currentUser.email
+                });
 
                 statusEl.style.color = '#00ffcc';
                 statusEl.innerText = `Dodano ${amount} Orbs do konta ${doc.data().email || targetEmail}! (Łącznie: ${newOrbs})`;
@@ -14025,8 +14107,8 @@ async function giveOrbsToUser() {
     font-family: 'Oxanium', sans-serif, system-ui;
 }
 
-#neoAiFullPage #neoAiMessages,
-#neoAiFullPage #neoAiInputArea {
+#neoAiFullPage #neoAiFullMessages,
+#neoAiFullPage #neoAiFullInputArea {
     max-width: 900px;
     width: 100%;
     margin: 0 auto;
@@ -14050,18 +14132,18 @@ async function giveOrbsToUser() {
     </div>
 
     <!-- WIADOMOŚCI -->
-    <div id="neoAiMessages" style="flex: 1; padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; box-sizing: border-box;">
+    <div id="neoAiFullMessages" style="flex: 1; padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; box-sizing: border-box;">
         <div class="chat-row chat-row-them" style="display: flex; flex-direction: column; align-self: flex-start; max-width: 85%;">
             <span style="font-size: 12px; color: rgba(0,255,200,0.6); margin-bottom: 4px;">Neo</span>
-            <div style="background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); color: #e0f7f3; padding: 12px 18px; border-radius: 20px 20px 20px 4px; word-break: break-word; white-space: pre-wrap;" id="neoAiGreetTxt">Cześć! Jestem Neo. W czym mogę Ci dzisiaj pomóc? ✨<br>Napisz <strong>/shoping [przedmiot]</strong>, aby wyszukać oferty w Google Shopping!</div>
+            <div style="background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); color: #e0f7f3; padding: 12px 18px; border-radius: 20px 20px 20px 4px; word-break: break-word; white-space: pre-wrap;" id="neoAiFullGreetTxt">Cześć! Jestem Neo. W czym mogę Ci dzisiaj pomóc? ✨<br>Napisz <strong>/shoping [przedmiot]</strong>, aby wyszukać oferty w Google Shopping!</div>
         </div>
     </div>
 
     <!-- POLE WPROWADZANIA -->
     <div style="padding: 16px 24px; background: rgba(15, 32, 39, 0.95); border-top: 1px solid rgba(0,255,200,0.25);">
-        <div id="neoAiInputArea" style="display: flex; align-items: center; gap: 12px;">
-            <input id="neoAiInput" placeholder="Napisz do Neo... (/shoping...)" onkeydown="if(event.key==='Enter'){ sendNeoAiMessage(); }" style="flex: 1; padding: 14px 22px; border-radius: 30px; border: 1px solid rgba(0,255,200,0.25); background: rgba(0,0,0,0.3); color: #fff; outline: none; font-size: 16px; font-family: inherit;">
-            <button id="neoAiSend" onclick="sendNeoAiMessage()" style="padding: 0 24px; height: 48px; border-radius: 30px; background: linear-gradient(135deg, #00ffcc, #4da6ff); border: none; color: #05121a; font-weight: 700; font-size: 16px; cursor: pointer;">Wyślij</button>
+        <div id="neoAiFullInputArea" style="display: flex; align-items: center; gap: 12px;">
+            <input id="neoAiFullInput" placeholder="Napisz do Neo... (/shoping...)" onkeydown="if(event.key==='Enter'){ sendNeoAiFullPageMessage(); }" style="flex: 1; padding: 14px 22px; border-radius: 30px; border: 1px solid rgba(0,255,200,0.25); background: rgba(0,0,0,0.3); color: #fff; outline: none; font-size: 16px; font-family: inherit;">
+            <button id="neoAiFullSend" onclick="sendNeoAiFullPageMessage()" style="padding: 0 24px; height: 48px; border-radius: 30px; background: linear-gradient(135deg, #00ffcc, #4da6ff); border: none; color: #05121a; font-weight: 700; font-size: 16px; cursor: pointer;">Wyślij</button>
         </div>
     </div>
 </div>
@@ -14108,9 +14190,9 @@ async function giveOrbsToUser() {
         // Otwiera czat na pełny ekran TYLKO, gdy w adresie jest #neoai lub /neoai
         if (window.location.hash === '#neoai' || window.location.pathname.includes('/neoai')) {
             const t = neoT();
-            const greet = document.getElementById('neoAiGreetTxt');
+            const greet = document.getElementById('neoAiFullGreetTxt');
             if (greet) greet.innerHTML = t.greet.replace('\n', '<br>');
-            const input = document.getElementById('neoAiInput');
+            const input = document.getElementById('neoAiFullInput');
             if (input) input.placeholder = t.placeholder;
             
             fullPage.style.display = 'flex';
@@ -14122,16 +14204,16 @@ async function giveOrbsToUser() {
     window.exitNeoAiRoute = function() {
         const fullPage = document.getElementById('neoAiFullPage');
         if (fullPage) fullPage.style.display = 'none';
-        history.pushState({}, '', '/?app=1');
+        history.pushState({}, '', './?app=1');
     };
 
     let neoHistory = [];
 
-   window.sendNeoAiMessage = async function() {
-    // 1. Pobieramy elementy (działa dla okienka oraz pełnego ekranu)
-    const input = document.getElementById('neoAiInput');
-    const sendBtn = document.getElementById('neoAiSend');
-    const messages = document.getElementById('neoAiMessages');
+   window.sendNeoAiFullPageMessage = async function() {
+    // 1. Pobieramy elementy wyłącznie pełnoekranowego czatu
+    const input = document.getElementById('neoAiFullInput');
+    const sendBtn = document.getElementById('neoAiFullSend');
+    const messages = document.getElementById('neoAiFullMessages');
 
     if (!input || !messages) return;
     if (input.disabled) return; // Zapobiega spamingowi podczas ładowania odpowiedzi
@@ -14344,7 +14426,8 @@ window.addEventListener("load", function () {
 
 <style id="neo-report-close-style">
 #reportBox{position:relative;}
-#reportCloseBtn{
+#reportCloseBtn,
+#privacyCloseBtn{
     position:absolute;
     top:18px;
     right:18px;
@@ -14359,7 +14442,8 @@ window.addEventListener("load", function () {
     cursor:pointer;
     z-index:10001;
 }
-#reportCloseBtn:hover{background:rgba(0,255,200,0.12);border-color:rgba(0,255,200,0.45);}
+#reportCloseBtn:hover,
+#privacyCloseBtn:hover{background:rgba(0,255,200,0.12);border-color:rgba(0,255,200,0.45);}
 </style>
 <style id="neo-fullscreen-panels-fix">
 /* FULLSCREEN ANNOUNCEMENTS */
@@ -14451,6 +14535,7 @@ updateUI();
    PREMIUM ORB TRANSFER
    ========================================================= */
 window.sendOrbsToUser = async function () {
+    if(window.NeoFindFeatures.guard("shopActions")) return false;
     const user = (typeof auth !== "undefined") ? auth.currentUser : null;
     const status = document.getElementById("orbTransferStatus");
     const emailInput = document.getElementById("orbTransferEmail");
@@ -14545,13 +14630,13 @@ window.sendOrbsToUser = async function () {
         if (typeof window.renderMissions === "function") window.renderMissions();
 
         if (typeof createUserAnnouncement === "function") {
-            await createUserAnnouncement(
-                recipientRef.id,
-                "You received Orbs",
-                senderEmail + " sent you " + amountAtStart + " Orbs.",
-                "orb_transfer",
-                { from: senderEmail, amount: amountAtStart }
-            ).catch(e => console.error("Orb transfer announcement failed:", e));
+            await createUserAnnouncement(recipientRef.id, {
+                title: "You received Orbs",
+                body: senderEmail + " sent you " + amountAtStart + " Orbs.",
+                type: "orb_transfer",
+                from: senderEmail,
+                amount: amountAtStart
+            }).catch(e => console.error("Orb transfer announcement failed:", e));
         }
 
         if (emailInput) emailInput.value = "";
@@ -14709,8 +14794,7 @@ window.sendOrbsToUser = async function () {
     "account.neofind@gmail.com",
     "support.neofind@gmail.com",
     "michal.wilkowski@outlook.com",
-    "michal.wilkowski@gmail.com",
-    "j.e.wilkowska@gmail.com"
+    "michal.wilkowski@gmail.com"
   ];
   const UPDATE_DOC = "updateAnnouncement";
   let updateDb = null;
@@ -15383,9 +15467,9 @@ body.nf-custom-layout #results > .result {
   border-radius:var(--nf-result-radius,15px)!important;
   transition:padding .18s ease, margin .18s ease, box-shadow .18s ease;
 }
-body.nf-custom-layout.nf-result-density-compact #results > .result {padding:9px 12px!important;margin-bottom:4px!important}
-body.nf-custom-layout.nf-result-density-comfortable #results > .result {padding:15px!important;margin-bottom:8px!important}
-body.nf-custom-layout.nf-result-density-spacious #results > .result {padding:22px!important;margin-bottom:12px!important}
+body.nf-custom-layout #results.nf-result-density-compact > .result {padding:9px 12px!important;margin-bottom:4px!important}
+body.nf-custom-layout #results.nf-result-density-comfortable > .result {padding:15px!important;margin-bottom:8px!important}
+body.nf-custom-layout #results.nf-result-density-spacious > .result {padding:22px!important;margin-bottom:12px!important}
 body.nf-custom-layout #results.nf-results-columns-1 {grid-template-columns:minmax(0,1fr)!important}
 body.nf-custom-layout #results.nf-results-columns-2 {grid-template-columns:repeat(2,minmax(0,1fr))!important}
 body.nf-custom-layout #results.nf-results-columns-3 {grid-template-columns:repeat(3,minmax(0,1fr))!important}
@@ -15661,6 +15745,11 @@ body.nf-custom-layout.nf-reduce-motion #neoAiFloatBtn {animation:none!important;
     }
   }
 
+  function syncPersonalizationMotion() {
+    if (typeof window.syncNeoFindThemeEffects === "function") window.syncNeoFindThemeEffects();
+    if (typeof window.syncNeoHolidayMotion === "function") window.syncNeoHolidayMotion();
+  }
+
   function applyNeoFindPersonalization(raw) {
     const c = normalizeNeoPersonalization(raw);
     const body = document.body;
@@ -15685,6 +15774,7 @@ body.nf-custom-layout.nf-reduce-motion #neoAiFloatBtn {animation:none!important;
           "nf-result-density-compact","nf-result-density-comfortable","nf-result-density-spacious");
         results.style.removeProperty("--nf-result-radius");
       }
+      syncPersonalizationMotion();
       if (typeof renderGreeting === "function") renderGreeting();
       return c;
     }
@@ -15710,6 +15800,7 @@ body.nf-custom-layout.nf-reduce-motion #neoAiFloatBtn {animation:none!important;
       results.style.setProperty("--nf-result-radius", c.resultRadius + "px");
     }
 
+    syncPersonalizationMotion();
     if (typeof renderGreeting === "function") renderGreeting();
     return c;
   }
@@ -16049,6 +16140,27 @@ body.nf-custom-layout.nf-reduce-motion #neoAiFloatBtn {animation:none!important;
   window.openOwnThemeStudio = openOwnThemeStudio;
   window.closeOwnThemeStudio = function(){ closeOwnThemeStudio(true); };
 
+  function trapNeoStudioFocus(event, overlay) {
+    if (!overlay) return;
+    const focusable = Array.from(overlay.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    )).filter(element => element.offsetParent !== null);
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !overlay.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !overlay.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     try {
       if (sessionStorage.getItem("neoFindOriginalUiResetPending") === "1") {
@@ -16128,6 +16240,12 @@ body.nf-custom-layout.nf-reduce-motion #neoAiFloatBtn {animation:none!important;
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && ownThemeStudioOpen) closeOwnThemeStudio(true);
       if (event.key === "Escape" && neoInterfaceStudioOpen) closeNeoInterfaceStudio(true);
+      if (event.key === "Tab") {
+        const overlay = ownThemeStudioOpen
+          ? document.getElementById("neoOwnThemeStudio")
+          : neoInterfaceStudioOpen ? document.getElementById("neoInterfaceStudio") : null;
+        trapNeoStudioFocus(event, overlay);
+      }
     });
   });
 })();
@@ -16519,6 +16637,7 @@ function showNeoAdvancementToast(advancement) {
 }
 
 async function grantNeoAdvancementForUser(uid, id, queueNotice = false) {
+    if(window.NeoFindFeatures.guard("advancements", false)) return false;
     const advancement = NEOFIND_ADVANCEMENTS.find(a => a.id === id);
     if (!advancement || !uid || typeof db === "undefined" || !["orbs", "badge"].includes(advancement.rewardType)) return false;
     const ref = db.collection("users").doc(uid);
@@ -16574,6 +16693,7 @@ async function grantNeoAdvancementForUser(uid, id, queueNotice = false) {
 }
 
 async function trackNeoAdvancementProgress(stat, amount = 1) {
+    if(window.NeoFindFeatures.guard("advancements", false)) return 0;
     const user = auth.currentUser;
     if (!user || !stat || typeof db === "undefined") return 0;
     const n = Math.max(0, Number(amount) || 0);
@@ -16596,6 +16716,7 @@ async function trackNeoAdvancementProgress(stat, amount = 1) {
 }
 
 async function trackNeoAdvancementUnique(stat, key) {
+    if(window.NeoFindFeatures.guard("advancements", false)) return 0;
     const user = auth.currentUser;
     const value = String(key ?? "").trim();
     if (!user || !stat || !value || typeof db === "undefined") return 0;
@@ -16631,6 +16752,7 @@ function unlockNeoAdvancementForUser(uid, id, queueNotice = true) {
     return grantNeoAdvancementForUser(uid, id, queueNotice);
 }
 async function loadNeoAdvancementNotices(user) {
+    if(window.NeoFindFeatures.guard("advancements", false)) return;
     if (!user || !user.uid) return;
     try {
         const ref = db.collection("users").doc(user.uid);
@@ -16689,7 +16811,7 @@ document.addEventListener("click", event => {
   }
   function showTrainingPage() {
     document.title = "NeoFind | Szkolenie antyphishingowe";
-    document.body.innerHTML = '<main style="min-height:100vh;box-sizing:border-box;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at top,#173a60,#080d18 65%);color:#f5f8ff;font-family:Arial,sans-serif"><section style="max-width:680px;padding:32px;border:1px solid #3d7ca8;border-radius:22px;background:#101b2b;box-shadow:0 20px 70px #0008"><div style="font-size:42px" aria-hidden="true">🛡️</div><h1 style="color:#65d7ff">You fell for phishing!</h1><p style="font-size:18px;line-height:1.7">Remember: <strong>NeoFind will NEVER ask you for your password.</strong> If you are not sure a link is official, <strong>DO NOT CLICK IT.</strong></p><h2>How to stay safe</h2><ul style="line-height:1.8"><li>Check the sender and website address carefully.</li><li>Never enter your password after following an unexpected link.</li><li>If you are unsure, open NeoFind by typing its address yourself.</li><li>Report suspicious messages to an administrator.</li></ul><p style="color:#a9bdd2;font-size:13px">This is a security-awareness exercise. If you are signed in, your NeoFind account email will be recorded so an administrator can follow up. This page will never ask for your password.</p><a href="/" style="display:inline-block;margin-top:10px;padding:12px 18px;border-radius:10px;background:#39bdf5;color:#07121d;font-weight:bold;text-decoration:none">Wróć do NeoFind</a><p id="neoPhishLogStatus" style="font-size:12px;color:#a9bdd2">Zapisywanie zdarzenia szkoleniowego…</p></section></main>';
+    document.body.innerHTML = '<main style="min-height:100vh;box-sizing:border-box;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at top,#173a60,#080d18 65%);color:#f5f8ff;font-family:Arial,sans-serif"><section style="max-width:680px;padding:32px;border:1px solid #3d7ca8;border-radius:22px;background:#101b2b;box-shadow:0 20px 70px #0008"><div style="font-size:42px" aria-hidden="true">🛡️</div><h1 style="color:#65d7ff">You fell for phishing!</h1><p style="font-size:18px;line-height:1.7">Remember: <strong>NeoFind will NEVER ask you for your password.</strong> If you are not sure a link is official, <strong>DO NOT CLICK IT.</strong></p><h2>How to stay safe</h2><ul style="line-height:1.8"><li>Check the sender and website address carefully.</li><li>Never enter your password after following an unexpected link.</li><li>If you are unsure, open NeoFind by typing its address yourself.</li><li>Report suspicious messages to an administrator.</li></ul><p style="color:#a9bdd2;font-size:13px">This is a security-awareness exercise. If you are signed in, your NeoFind account email will be recorded so an administrator can follow up. This page will never ask for your password.</p><a href="./" style="display:inline-block;margin-top:10px;padding:12px 18px;border-radius:10px;background:#39bdf5;color:#07121d;font-weight:bold;text-decoration:none">Wróć do NeoFind</a><p id="neoPhishLogStatus" style="font-size:12px;color:#a9bdd2">Zapisywanie zdarzenia szkoleniowego…</p></section></main>';
     const status = document.getElementById("neoPhishLogStatus");
     if (!trainingDb) { status.textContent = "Nie udało się zapisać zdarzenia: baza danych jest niedostępna."; return; }
     const trainingAuth = (typeof firebase !== "undefined" && firebase.auth) ? firebase.auth() : null;
@@ -16930,7 +17052,7 @@ function showHome(){home.style.display="grid";diff.style.display="none";fb.style
 $("neoFindTicTacToeClose").addEventListener("click",hide);
 overlay.addEventListener("click",e=>{if(e.target===overlay)hide()});
 $("neoFindTTTWithNeo").addEventListener("click",()=>{home.style.display="none";diff.style.display="block"});
-$("neoFindTTTWithFriends").addEventListener("click",async()=>{home.style.display="none";fb.style.display="block";await loadFriends();checkIncoming()});
+$("neoFindTTTWithFriends").addEventListener("click",async()=>{if(window.NeoFindFeatures.guard("onlineTicTacToe"))return;home.style.display="none";fb.style.display="block";await loadFriends();checkIncoming()});
 document.querySelectorAll("[data-ttt-difficulty]").forEach(b=>b.addEventListener("click",()=>{difficulty=b.dataset.tttDifficulty;mode="neo";startNeo()}));
 function beginBoard(){board=Array(9).fill("");turn="X";running=true;over=false;renderBoard();$("neoFindTTTStatus").textContent="Your turn (X)";game.style.display="block";home.style.display="none";diff.style.display="none";fb.style.display="none"}
 function startNeo(){stopListeners();mode="neo";playerMark="X";beginBoard();$("neoFindTTTGameInfo").textContent="You (X) vs Neo (O) · "+difficulty[0].toUpperCase()+difficulty.slice(1);$("neoFindTTTStatus").textContent="Your turn. Choose a square."; }
@@ -16940,13 +17062,13 @@ function finishIfNeeded(){const w=winner(board);if(!w)return false;over=true;run
 function playAt(i){if(!running||board[i]||busy)return;if(mode==="friend"){friendMove(i);return}if(turn!=="X")return;board[i]="X";turn="O";if(finishIfNeeded())return;renderBoard();$("neoFindTTTStatus").textContent="Neo is thinking…";setTimeout(()=>{if(!running)return;const n=neoMove();if(n>=0)board[n]="O";turn="X";if(!finishIfNeeded()){$("neoFindTTTStatus").textContent="Your turn (X)";renderBoard()}},difficulty==="easy"?260:430)}
 function neoMove(){const empty=board.map((v,i)=>v? -1:i).filter(i=>i>=0);if(!empty.length)return -1;if(difficulty==="easy")return empty[Math.floor(Math.random()*empty.length)];const win=mark=>{for(const i of empty){board[i]=mark;const w=winner(board);board[i]="";if(w===mark)return i}return -1};let n=win("O");if(n>=0)return n;if(difficulty==="medium"){n=win("X");if(n>=0)return n;return empty[Math.floor(Math.random()*empty.length)]}n=win("X");if(n>=0)return n;let best=-Infinity,choices=[];for(const i of empty){board[i]="O";const score=minimax(board,false);board[i]="";if(score>best){best=score;choices=[i]}else if(score===best)choices.push(i)}return choices[Math.floor(Math.random()*choices.length)]}
 function minimax(b,maximizing){const w=winner(b);if(w==="O")return 10;if(w==="X")return -10;if(w==="draw")return 0;const empties=b.map((v,i)=>v?-1:i).filter(i=>i>=0);let vals=[];for(const i of empties){b[i]=maximizing?"O":"X";vals.push(minimax(b,!maximizing));b[i]=""}return maximizing?Math.max(...vals):Math.min(...vals)}
-async function loadFriends(){const box=$("neoFindTTTFriendList");const user=typeof auth!=="undefined"&&auth.currentUser;if(!user){box.innerHTML='<p style="opacity:.7">Log in to invite friends.</p>';return}box.textContent="Loading friends…";try{const [a,b]=await Promise.all([db.collection("friendRequests").where("from","==",user.email).where("status","==","accepted").get(),db.collection("friendRequests").where("to","==",user.email).where("status","==","accepted").get()]);const emails=[];a.forEach(d=>emails.push(d.data().to));b.forEach(d=>emails.push(d.data().from));const friends=[...new Set(emails)].filter(x=>x&&x!==user.email);if(!friends.length){box.innerHTML='<p style="opacity:.7;text-align:center">No friends found. Add friends in NeoFind first.</p>';return}box.innerHTML="";friends.forEach(email=>{const b=document.createElement("button");b.type="button";b.textContent="✉ Invite "+email.split("@")[0];b.style.cssText="display:block;width:100%;text-align:left;margin:7px 0;padding:12px;border:1px solid #00f2fe44;border-radius:10px;background:#ffffff08;color:#fff;cursor:pointer";b.addEventListener("click",()=>sendInvite(email));box.appendChild(b)})}catch(e){box.innerHTML='<p style="color:#ff8e8e">Could not load friends: '+esc(e.message)+'</p>'}}
+async function loadFriends(){if(window.NeoFindFeatures.guard("onlineTicTacToe"))return;const box=$("neoFindTTTFriendList");const user=typeof auth!=="undefined"&&auth.currentUser;if(!user){box.innerHTML='<p style="opacity:.7">Log in to invite friends.</p>';return}box.textContent="Loading friends…";try{const [a,b]=await Promise.all([db.collection("friendRequests").where("from","==",user.email).where("status","==","accepted").get(),db.collection("friendRequests").where("to","==",user.email).where("status","==","accepted").get()]);const emails=[];a.forEach(d=>emails.push(d.data().to));b.forEach(d=>emails.push(d.data().from));const friends=[...new Set(emails)].filter(x=>x&&x!==user.email);if(!friends.length){box.innerHTML='<p style="opacity:.7;text-align:center">No friends found. Add friends in NeoFind first.</p>';return}box.innerHTML="";friends.forEach(email=>{const b=document.createElement("button");b.type="button";b.textContent="✉ Invite "+email.split("@")[0];b.style.cssText="display:block;width:100%;text-align:left;margin:7px 0;padding:12px;border:1px solid #00f2fe44;border-radius:10px;background:#ffffff08;color:#fff;cursor:pointer";b.addEventListener("click",()=>sendInvite(email));box.appendChild(b)})}catch(e){box.innerHTML='<p style="color:#ff8e8e">Could not load friends: '+esc(e.message)+'</p>'}}
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-async function sendInvite(email){const user=auth.currentUser;if(!user){$("neoFindTTTInviteStatus").textContent="Please log in first.";return}try{const ref=await db.collection("ticTacToeInvites").add({from:user.email,to:email,status:"pending",board:Array(9).fill(""),turn:"X",createdAt:firebase.firestore.FieldValue.serverTimestamp()});$("neoFindTTTInviteStatus").textContent="Invitation sent to "+email.split("@")[0]+"!";const users=await db.collection("users").where("email","==",email).get();for(const d of users.docs)await createUserAnnouncement(d.id,{title:"Tic Tac Toe invitation",body:(user.email||"A friend")+" invited you to play Tic Tac Toe. Open NeoFind Arcade → Tic Tac Toe → Play with friends to accept or decline.",type:"tic_tac_toe_invite",inviteId:ref.id,from:user.email});mode="friend";inviteId=ref.id;roomId=ref.id;friendEmail=email;playerMark="X";board=Array(9).fill("");turn="X";over=false;running=true;game.style.display="block";fb.style.display="none";home.style.display="none";$("neoFindTTTGameInfo").textContent="You (X) vs "+email.split("@")[0];$("neoFindTTTStatus").textContent="Invitation sent. Waiting for your friend to accept…";renderBoard();subscribeRoom(ref.id)}catch(e){$("neoFindTTTInviteStatus").textContent="Could not send invite: "+e.message}}
-async function checkIncoming(){const user=typeof auth!=="undefined"&&auth.currentUser;if(!user){$("neoFindTTTIncoming").innerHTML='<p style="opacity:.7">Log in to view invitations.</p>';return}if(inviteUnsub)inviteUnsub();$("neoFindTTTIncoming").textContent="Checking invitations…";inviteUnsub=db.collection("ticTacToeInvites").where("to","==",user.email).where("status","==","pending").onSnapshot(snap=>{const box=$("neoFindTTTIncoming");if(!snap.size){box.innerHTML='<p style="opacity:.65;text-align:center">No pending invitations.</p>';return}box.innerHTML="";snap.forEach(doc=>{const d=doc.data(),row=document.createElement("div");row.style.cssText="padding:10px;border:1px solid #ffffff22;border-radius:10px;margin:7px 0";const label=document.createElement("div");label.textContent=(d.from||"A friend")+" wants to play Tic Tac Toe.";row.appendChild(label);for(const [txt,yes] of [["Accept",true],["Decline",false]]){const b=document.createElement("button");b.type="button";b.textContent=txt;b.style.cssText="margin:8px 6px 0 0;padding:8px 12px;border-radius:8px;cursor:pointer";b.addEventListener("click",()=>answerInvite(doc.id,d,yes));row.appendChild(b)}box.appendChild(row)})},e=>{$("neoFindTTTIncoming").textContent="Invitation listener error: "+e.message})}
-async function answerInvite(id,data,accept){try{const user=auth.currentUser;if(!user)return;if(!accept){await db.collection("ticTacToeInvites").doc(id).update({status:"declined"});return}await db.collection("ticTacToeInvites").doc(id).update({status:"accepted",board:Array(9).fill(""),turn:"X",acceptedAt:firebase.firestore.FieldValue.serverTimestamp()});mode="friend";inviteId=id;roomId=id;friendEmail=data.from;playerMark="O";board=Array(9).fill("");turn="X";over=false;running=true;game.style.display="block";fb.style.display="none";home.style.display="none";$("neoFindTTTGameInfo").textContent="You (O) vs "+data.from.split("@")[0]+" (X)";$("neoFindTTTStatus").textContent="Your turn follows the X player.";subscribeRoom(id)}catch(e){$("neoFindTTTInviteStatus").textContent="Could not respond: "+e.message}}
-function subscribeRoom(id){if(roomUnsub)roomUnsub();roomUnsub=db.collection("ticTacToeInvites").doc(id).onSnapshot(snap=>{if(!snap.exists)return;const d=snap.data();if(d.status==="declined"){$("neoFindTTTStatus").textContent="Invitation declined.";over=true;running=false;return}board=Array.isArray(d.board)?d.board:Array(9).fill("");turn=d.turn||"X";over=d.status==="finished"||!!winner(board);running=!over;$("neoFindTTTGameInfo").textContent="You ("+playerMark+") vs "+(friendEmail||d.from).split("@")[0]+" · "+(turn===playerMark?"Your turn":"Waiting for opponent");if(!finishIfNeeded()){$("neoFindTTTStatus").textContent=over?"Game finished":d.status==="pending"?"Waiting for your friend to accept…":turn===playerMark?"Your turn. Choose a square.":"Waiting for your friend…";renderBoard()}} ,e=>{$("neoFindTTTStatus").textContent="Realtime game error: "+e.message})}
-async function friendMove(i){if(turn!==playerMark||busy||over)return;busy=true;try{const ref=db.collection("ticTacToeInvites").doc(roomId);await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(!snap.exists)throw new Error("Game not found");const d=snap.data(),b=Array.isArray(d.board)?d.board:Array(9).fill("");if(d.status!=="accepted"||d.turn!==playerMark||b[i])throw new Error("The board changed. Please try again.");b[i]=playerMark;const w=winner(b);tx.update(ref,{board:b,turn:playerMark==="X"?"O":"X",lastMoveAt:firebase.firestore.FieldValue.serverTimestamp(),status:w?"finished":"accepted",winner:w||null})})}catch(e){$("neoFindTTTStatus").textContent=e.message}finally{busy=false}}
+async function sendInvite(email){if(window.NeoFindFeatures.guard("onlineTicTacToe"))return;const user=auth.currentUser;if(!user){$("neoFindTTTInviteStatus").textContent="Please log in first.";return}try{const ref=await db.collection("ticTacToeInvites").add({from:user.email,to:email,status:"pending",board:Array(9).fill(""),turn:"X",createdAt:firebase.firestore.FieldValue.serverTimestamp()});$("neoFindTTTInviteStatus").textContent="Invitation sent to "+email.split("@")[0]+"!";const users=await db.collection("users").where("email","==",email).get();for(const d of users.docs)await createUserAnnouncement(d.id,{title:"Tic Tac Toe invitation",body:(user.email||"A friend")+" invited you to play Tic Tac Toe. Open NeoFind Arcade → Tic Tac Toe → Play with friends to accept or decline.",type:"tic_tac_toe_invite",inviteId:ref.id,from:user.email});mode="friend";inviteId=ref.id;roomId=ref.id;friendEmail=email;playerMark="X";board=Array(9).fill("");turn="X";over=false;running=true;game.style.display="block";fb.style.display="none";home.style.display="none";$("neoFindTTTGameInfo").textContent="You (X) vs "+email.split("@")[0];$("neoFindTTTStatus").textContent="Invitation sent. Waiting for your friend to accept…";renderBoard();subscribeRoom(ref.id)}catch(e){$("neoFindTTTInviteStatus").textContent="Could not send invite: "+e.message}}
+async function checkIncoming(){if(window.NeoFindFeatures.isDisabled("onlineTicTacToe")){$("neoFindTTTIncoming").textContent=window.NeoFindFeatures.message("onlineTicTacToe");return}const user=typeof auth!=="undefined"&&auth.currentUser;if(!user){$("neoFindTTTIncoming").innerHTML='<p style="opacity:.7">Log in to view invitations.</p>';return}if(inviteUnsub)inviteUnsub();$("neoFindTTTIncoming").textContent="Checking invitations…";inviteUnsub=db.collection("ticTacToeInvites").where("to","==",user.email).where("status","==","pending").onSnapshot(snap=>{const box=$("neoFindTTTIncoming");if(!snap.size){box.innerHTML='<p style="opacity:.65;text-align:center">No pending invitations.</p>';return}box.innerHTML="";snap.forEach(doc=>{const d=doc.data(),row=document.createElement("div");row.style.cssText="padding:10px;border:1px solid #ffffff22;border-radius:10px;margin:7px 0";const label=document.createElement("div");label.textContent=(d.from||"A friend")+" wants to play Tic Tac Toe.";row.appendChild(label);for(const [txt,yes] of [["Accept",true],["Decline",false]]){const b=document.createElement("button");b.type="button";b.textContent=txt;b.style.cssText="margin:8px 6px 0 0;padding:8px 12px;border-radius:8px;cursor:pointer";b.addEventListener("click",()=>answerInvite(doc.id,d,yes));row.appendChild(b)}box.appendChild(row)})},e=>{$("neoFindTTTIncoming").textContent="Invitation listener error: "+e.message})}
+async function answerInvite(id,data,accept){if(window.NeoFindFeatures.guard("onlineTicTacToe"))return;try{const user=auth.currentUser;if(!user)return;if(!accept){await db.collection("ticTacToeInvites").doc(id).update({status:"declined"});return}await db.collection("ticTacToeInvites").doc(id).update({status:"accepted",board:Array(9).fill(""),turn:"X",acceptedAt:firebase.firestore.FieldValue.serverTimestamp()});mode="friend";inviteId=id;roomId=id;friendEmail=data.from;playerMark="O";board=Array(9).fill("");turn="X";over=false;running=true;game.style.display="block";fb.style.display="none";home.style.display="none";$("neoFindTTTGameInfo").textContent="You (O) vs "+data.from.split("@")[0]+" (X)";$("neoFindTTTStatus").textContent="Your turn follows the X player.";subscribeRoom(id)}catch(e){$("neoFindTTTInviteStatus").textContent="Could not respond: "+e.message}}
+function subscribeRoom(id){if(window.NeoFindFeatures.guard("onlineTicTacToe",false))return;if(roomUnsub)roomUnsub();roomUnsub=db.collection("ticTacToeInvites").doc(id).onSnapshot(snap=>{if(!snap.exists)return;const d=snap.data();if(d.status==="declined"){$("neoFindTTTStatus").textContent="Invitation declined.";over=true;running=false;return}board=Array.isArray(d.board)?d.board:Array(9).fill("");turn=d.turn||"X";over=d.status==="finished"||!!winner(board);running=!over;$("neoFindTTTGameInfo").textContent="You ("+playerMark+") vs "+(friendEmail||d.from).split("@")[0]+" · "+(turn===playerMark?"Your turn":"Waiting for opponent");if(!finishIfNeeded()){$("neoFindTTTStatus").textContent=over?"Game finished":d.status==="pending"?"Waiting for your friend to accept…":turn===playerMark?"Your turn. Choose a square.":"Waiting for your friend…";renderBoard()}} ,e=>{$("neoFindTTTStatus").textContent="Realtime game error: "+e.message})}
+async function friendMove(i){if(window.NeoFindFeatures.guard("onlineTicTacToe"))return;if(turn!==playerMark||busy||over)return;busy=true;try{const ref=db.collection("ticTacToeInvites").doc(roomId);await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(!snap.exists)throw new Error("Game not found");const d=snap.data(),b=Array.isArray(d.board)?d.board:Array(9).fill("");if(d.status!=="accepted"||d.turn!==playerMark||b[i])throw new Error("The board changed. Please try again.");b[i]=playerMark;const w=winner(b);tx.update(ref,{board:b,turn:playerMark==="X"?"O":"X",lastMoveAt:firebase.firestore.FieldValue.serverTimestamp(),status:w?"finished":"accepted",winner:w||null})})}catch(e){$("neoFindTTTStatus").textContent=e.message}finally{busy=false}}
 $("neoFindTTTRestart").addEventListener("click",()=>{if(mode==="neo")startNeo();else $("neoFindTTTStatus").textContent="Ask your friend to send a new invitation to start another match."});
 $("neoFindTTTBack").addEventListener("click",()=>{stopListeners();game.style.display="none";showHome();checkIncoming()});
 window.addEventListener("beforeunload",stopListeners);
@@ -17317,7 +17439,7 @@ body.neo-marketing-mode #neoMarketingLanding{display:block!important;min-height:
 #neoMarketingLanding .edge-browser-band h2{margin:0 0 9px;font-size:27px;color:#fff}
 #neoMarketingLanding .edge-browser-band p{margin:0;color:#b6c8dd;line-height:1.6;max-width:650px}
 #neoMarketingLanding .edge-footer{border-top:1px solid rgba(170,207,245,.12);padding:28px;text-align:center;color:#7188a5;font-size:12px}
-#neoMarketingLanding .edge-links a[href="/credits.html"]{display:inline-flex!important}@media(max-width:800px){#neoMarketingLanding .edge-links{gap:14px}#neoMarketingLanding .edge-links a:not(.edge-nav-cta){display:none}#neoMarketingLanding .edge-hero-inner{grid-template-columns:1fr;padding-top:65px;padding-bottom:75px}#neoMarketingLanding .edge-visual{min-height:310px}#neoMarketingLanding .edge-orbit{width:270px;height:270px}#neoMarketingLanding .edge-feature-grid{grid-template-columns:1fr 1fr}#neoMarketingLanding .edge-browser-band{margin:0 18px 55px;flex-direction:column;align-items:flex-start}}
+#neoMarketingLanding .edge-links a[href="./credits.html"]{display:inline-flex!important}@media(max-width:800px){#neoMarketingLanding .edge-links{gap:14px}#neoMarketingLanding .edge-links a:not(.edge-nav-cta){display:none}#neoMarketingLanding .edge-hero-inner{grid-template-columns:1fr;padding-top:65px;padding-bottom:75px}#neoMarketingLanding .edge-visual{min-height:310px}#neoMarketingLanding .edge-orbit{width:270px;height:270px}#neoMarketingLanding .edge-feature-grid{grid-template-columns:1fr 1fr}#neoMarketingLanding .edge-browser-band{margin:0 18px 55px;flex-direction:column;align-items:flex-start}}
 @media(max-width:520px){#neoMarketingLanding .edge-nav{padding:0 18px}#neoMarketingLanding .edge-hero h1{letter-spacing:-2.5px}#neoMarketingLanding .edge-hero-inner{padding-left:22px;padding-right:22px}#neoMarketingLanding .edge-feature-grid{grid-template-columns:1fr}#neoMarketingLanding .edge-section{padding:65px 20px}#neoMarketingLanding .edge-browser-band{padding:28px 24px}}
 
 /* NeoFind extended story sections */
@@ -17355,7 +17477,7 @@ body.neo-marketing-mode #neoMarketingLanding{display:block!important;min-height:
   <nav class="edge-nav">
     <a class="edge-brand" href="https://neofind.pl/" aria-label="NeoFind home"><img src="icon_nobg.png" alt=""><span>NeoFind</span></a>
     <div class="edge-links">
-      <a href="#neoFeatures">Features</a><a href="?p=about">About</a><a href="/credits.html">Credits</a><a href="https://neofind.pl/app/">Web app</a>
+      <a href="#neoFeatures">Features</a><a href="?p=about">About</a><a href="./credits.html">Credits</a><a href="https://neofind.pl/app/">Web app</a>
       <a class="edge-nav-cta" href="https://github.com/adyrianwilczek/NeoFind/releases/download/main/NeoFind-Setup.exe">Download</a>
     </div>
   </nav>
@@ -17439,7 +17561,7 @@ body.neo-marketing-mode #neoMarketingLanding{display:block!important;min-height:
       <a class="edge-btn edge-btn-main" href="https://github.com/adyrianwilczek/NeoFind/releases/download/main/NeoFind-Setup.exe">Download for Windows ↓</a>
     </section>
   </main>
-  <footer class="edge-footer">NeoFind · Search. Connect. Discover. · <a href="/credits.html" style="color:#9edff2;text-decoration:underline;text-underline-offset:3px">Credits</a></footer>
+  <footer class="edge-footer">NeoFind · Search. Connect. Discover. · <a href="./credits.html" style="color:#9edff2;text-decoration:underline;text-underline-offset:3px">Credits</a></footer>
 </section>
 <script id="neoMarketingRouter">
 (function(){
@@ -17477,60 +17599,34 @@ body.neo-marketing-mode #neoMarketingLanding{display:block!important;min-height:
  const storeMatch=route.match(/^shop\/id=([A-Za-z0-9]{6})$/i);
  if(!isGiftPage&&!isManager&&!storeMatch)return;
  const css='<style>body{background:#07111f;color:#eaf7ff;font-family:Arial,sans-serif;margin:0;padding:24px}.nf-store-wrap{max-width:980px;margin:35px auto;padding:26px;border:1px solid #00cfe8;border-radius:20px;background:linear-gradient(145deg,#101d31,#101225);box-shadow:0 20px 70px #0008}.nf-store-wrap h1{color:#69eaff}.nf-store-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.nf-store-card{padding:16px;border:1px solid #29415b;border-radius:14px;background:#ffffff09}.nf-store-wrap input,.nf-store-wrap select,.nf-store-wrap textarea{box-sizing:border-box;width:100%;margin:6px 0;padding:11px;border-radius:9px;border:1px solid #35516d;background:#0a1422;color:white}.nf-store-wrap button{padding:10px 15px;border:0;border-radius:9px;background:linear-gradient(90deg,#00cfe8,#4f8dff);color:#06111d;font-weight:700;cursor:pointer;margin:4px}.nf-store-muted{opacity:.7}.nf-store-status{min-height:24px;color:#83e8ff}.nf-store-product{display:flex;justify-content:space-between;gap:12px;align-items:center}.nf-store-product strong{display:block}.nf-store-tag{font-size:12px;opacity:.7}@media(max-width:600px){body{padding:8px}.nf-store-wrap{padding:15px}}</style>';
- function render(title,body){document.documentElement.innerHTML='<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | NeoFind</title>'+css+'</head><body><main class="nf-store-wrap"><p class="nf-store-muted">NEOFIND MARKETPLACE</p><h1>'+title+'</h1>'+body+'<p><a href="/" style="color:#75eaff">← NeoFind</a></p></main></body>';}
- function ready(fn){if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fn,{once:true});else fn();}
- function authReady(){return new Promise(resolve=>{if(typeof auth==="undefined"||!auth||typeof auth.onAuthStateChanged!=="function"){resolve(null);return;}let done=false,unsub=null;const finish=user=>{if(done)return;done=true;try{if(unsub)unsub();}catch(_){}clearTimeout(timer);resolve(user||null);};const timer=setTimeout(()=>finish(auth.currentUser||null),20000);try{unsub=auth.onAuthStateChanged(finish);}catch(_){finish(auth.currentUser||null);}});}
- const safe=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ function render(title,body){document.documentElement.innerHTML='<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | NeoFind</title>'+css+'</head><body><main class="nf-store-wrap"><p class="nf-store-muted">NEOFIND MARKETPLACE</p><h1>'+title+'</h1>'+body+'<p><a href="./" style="color:#75eaff">← NeoFind</a></p></main></body>';}
  if(isGiftPage){
-  render("Received gifts",'<p class="nf-store-muted">Chests sent to your NeoFind account appear here.</p><div id="nfGiftStatus" class="nf-store-status">Connecting…</div><div id="nfGiftList" class="nf-store-grid"></div>');
-  ready(async()=>{const user=await authReady(),status=document.getElementById("nfGiftStatus"),list=document.getElementById("nfGiftList");if(!user){status.textContent="Sign in to NeoFind first.";return;}
-   try{const snap=await db.collection("shopGifts").where("recipientEmail","==",String(user.email||"").toLowerCase()).limit(50).get();const gifts=snap.docs.filter(d=>d.data().status==="pending");status.textContent=gifts.length?gifts.length+" pending gift(s).":"No pending gifts.";
-    gifts.forEach(doc=>{const g=doc.data(),card=document.createElement("article");card.className="nf-store-card";const title=document.createElement("strong");title.textContent=(g.item||"Chest")+" from "+(g.senderEmail||"NeoFind user");const note=document.createElement("p");note.textContent=g.message||"No message";const claim=document.createElement("button");claim.textContent="Claim";claim.onclick=async()=>{claim.disabled=true;try{await db.runTransaction(async tx=>{const gr=db.collection("shopGifts").doc(doc.id),ur=db.collection("users").doc(user.uid),gs=await tx.get(gr),us=await tx.get(ur);if(!gs.exists||gs.data().status!=="pending"||String(gs.data().recipientEmail).toLowerCase()!==String(user.email).toLowerCase())throw new Error("Gift is no longer available.");const d=us.data()||{},inv=Object.assign({normal:0,rare:0,epic:0,neofind:0},d.chestInventory||{}),type=gs.data().chestType;if(!Object.prototype.hasOwnProperty.call(inv,type))throw new Error("Invalid gift.");inv[type]=Number(inv[type]||0)+1;tx.update(ur,{chestInventory:inv,lastShopGiftClaimId:doc.id});tx.update(gr,{status:"claimed",claimedByUid:user.uid,claimedAt:firebase.firestore.FieldValue.serverTimestamp()});});card.remove();status.textContent="Gift claimed."; }catch(e){status.textContent=e.message||"Could not claim gift.";claim.disabled=false;}};card.append(title,note,claim);list.append(card);});
-   }catch(e){status.textContent=e.message||"Could not load gifts.";}
-  });return;
+  render("Received gifts",'<p class="nf-store-muted">Gift claiming is temporarily unavailable until its secure backend contract is enabled.</p>');
+  return;
  }
  if(isManager){
-  render("Your own shop",'<p class="nf-store-muted">Create a public NeoFind shop. Product limits: Free 25 · Premium 75 · Gold 150.</p><div id="nfShopStatus" class="nf-store-status">Checking account…</div><div id="nfShopEditor" hidden><div class="nf-store-card"><h2>Shop settings</h2><label>Shop name<input id="nfShopName" maxlength="50" placeholder="My NeoFind Shop"></label><p>Your shop ID: <strong id="nfShopId">Not created</strong></p><button id="nfShopSave">Create / save shop</button></div><div class="nf-store-card"><h2>Add product</h2><div class="nf-store-grid"><input id="nfProductName" maxlength="50" placeholder="Product name"><select id="nfProductType"><option value="normal">Normal Chest</option><option value="rare">Rare Chest</option><option value="epic">Epic Chest</option><option value="neofind">NeoFind Chest</option><option value="slot">Slot Machine ticket</option></select><input id="nfProductPrice" type="number" min="1" max="1000000" placeholder="Price in Orbs"><input id="nfProductQuantity" type="number" min="1" max="1000" placeholder="Quantity"></div><textarea id="nfProductDescription" maxlength="300" placeholder="Description (optional)"></textarea><button id="nfProductAdd">Add product</button></div><h2>Products</h2><div id="nfProducts" class="nf-store-grid"></div><p class="nf-store-muted">This version publishes product listings. Checkout and automatic inventory settlement are not enabled yet.</p></div><div class="nf-store-card"><h2>ChatGPT connection</h2><p class="nf-store-muted">Connect your private NeoFind Shop plugin to manage this shop from ChatGPT. Your API key gives access only to this shop. Never share it publicly.</p><button id="nfShopApiCreate" type="button">Generate API key</button> <button id="nfShopApiRevoke" type="button">Revoke API key</button><p id="nfShopApiStatus" class="nf-store-status" role="status">No key generated in this session.</p><pre id="nfShopApiKey" hidden style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p class="nf-store-muted">The key is shown once. Copy it into your private NeoFind Shop plugin connection settings. You can revoke it here at any time.</p></div></div>');
-  ready(async()=>{try{const user=await authReady(),status=document.getElementById("nfShopStatus"),editor=document.getElementById("nfShopEditor"),shopDb=typeof db!=="undefined"?db:null,shopFirebase=typeof firebase!=="undefined"?firebase:null;if(!user){status.textContent="No active NeoFind session was detected. This page must use the same signed-in NeoFind browser profile.";return;}if(!shopDb||!shopFirebase){status.textContent="NeoFind database services are unavailable. Refresh this page.";return;}
-   const profile=await shopDb.collection("users").doc(user.uid).get(),d=profile.data()||{},now=Date.now(),gold=d.plan==="gold"&&Number(d.goldUntil||0)>now,premium=(d.plan==="premium"&&Number(d.premiumUntil||0)>now)||gold,limit=gold?150:premium?75:25;
-   let shopId=d.customShopId||"",shopRef=null,products=[];
-   if(shopId){shopRef=shopDb.collection("customShops").doc(shopId);const s=await shopRef.get();if(s.exists)products=Array.isArray(s.data().products)?s.data().products:[];else shopId="";}
-   editor.hidden=false;document.getElementById("nfShopId").textContent=shopId||"Not created";document.getElementById("nfShopName").value=shopRef?(await shopRef.get()).data().name||"":"";status.textContent="Plan: "+(gold?"Gold":premium?"Premium":"Free")+" · "+products.length+" / "+limit+" product slots";
-   const renderProducts=()=>{const target=document.getElementById("nfProducts");target.innerHTML="";products.forEach((p,i)=>{const card=document.createElement("article");card.className="nf-store-card";const name=document.createElement("strong");name.textContent=p.name;const info=document.createElement("p");info.textContent=p.type+" · "+p.price+" Orbs · Qty "+p.quantity;const del=document.createElement("button");del.textContent="Remove";del.onclick=async()=>{products.splice(i,1);await save();renderProducts();};card.append(name,info,del);target.append(card);});};
-   const save=async()=>{const isNewShop=!shopId;if(isNewShop){shopId=Array.from(crypto.getRandomValues(new Uint8Array(6))).map(x=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[x%36]).join("");shopRef=shopDb.collection("customShops").doc(shopId);}const name=document.getElementById("nfShopName").value.trim()||"My NeoFind Shop";await shopRef.set({shopId,ownerUid:user.uid,ownerEmail:"",name,products,productLimit:limit,updatedAt:shopFirebase.firestore.FieldValue.serverTimestamp(),...(isNewShop?{createdAt:shopFirebase.firestore.FieldValue.serverTimestamp()}:{})},{merge:true});await shopDb.collection("users").doc(user.uid).set({customShopId:shopId},{merge:true});document.getElementById("nfShopId").textContent=shopId;status.textContent="Saved · neofind.pl/?p=shop/id="+shopId;};
-   document.getElementById("nfShopSave").onclick=async()=>{try{await save();}catch(e){status.textContent=e.message||"Save failed.";}};document.getElementById("nfProductAdd").onclick=async()=>{if(products.length>=limit){status.textContent="Your plan allows up to "+limit+" products.";return;}const name=document.getElementById("nfProductName").value.trim(),price=Math.floor(Number(document.getElementById("nfProductPrice").value)),quantity=Math.floor(Number(document.getElementById("nfProductQuantity").value)),type=document.getElementById("nfProductType").value,description=document.getElementById("nfProductDescription").value.trim();if(!name||!Number.isFinite(price)||price<1||!Number.isFinite(quantity)||quantity<1){status.textContent="Enter a product name, valid price and quantity.";return;}products.push({id:crypto.randomUUID(),name,type,price,quantity,description});try{await save();renderProducts();document.getElementById("nfProductName").value="";}catch(e){products.pop();status.textContent=e.message||"Could not add product.";}};renderProducts();
-   const apiStatus=document.getElementById("nfShopApiStatus"),apiKeyOutput=document.getElementById("nfShopApiKey"),apiCreate=document.getElementById("nfShopApiCreate"),apiRevoke=document.getElementById("nfShopApiRevoke");
-   const setApiStatus=(message)=>{if(apiStatus)apiStatus.textContent=message;};
-   const requestShopApiKey=async(action)=>{
-    if(!shopId){setApiStatus("Create your shop first.");return;}
-    const token=await user.getIdToken();
-    const response=await fetch("https://us-central1-neofind-f8213.cloudfunctions.net/customShopKey",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action})});
-    const result=await response.json().catch(()=>({}));
-    if(!response.ok||result.ok!==true)throw new Error(result.error||"API_KEY_REQUEST_FAILED");
-    if(action==="create"){apiKeyOutput.textContent=result.key;apiKeyOutput.hidden=false;setApiStatus("API key created. Copy it now. It will not be shown again.");}
-    else{apiKeyOutput.textContent="";apiKeyOutput.hidden=true;setApiStatus(result.revoked?"API key revoked.":"There was no active API key.");}
-   };
-   if(apiCreate)apiCreate.onclick=async()=>{apiCreate.disabled=true;try{await requestShopApiKey("create");}catch(e){setApiStatus(e.message||"Could not create API key.");}finally{apiCreate.disabled=false;}};
-   if(apiRevoke)apiRevoke.onclick=async()=>{if(!confirm("Revoke the current NeoFind Shop API key? Any connected plugin will stop working."))return;apiRevoke.disabled=true;try{await requestShopApiKey("revoke");}catch(e){setApiStatus(e.message||"Could not revoke API key.");}finally{apiRevoke.disabled=false;}};
-   if(!shopId){if(apiCreate)apiCreate.disabled=true;if(apiRevoke)apiRevoke.disabled=true;setApiStatus("Create your shop before connecting ChatGPT.");}
-  }catch(error){const status=document.getElementById("nfShopStatus");if(status)status.textContent=error&&error.message?error.message:"Could not load your shop.";}});return;
+  render("Shop manager",'<p class="nf-store-muted">Shop creation, editing and plugin keys are temporarily unavailable until atomic backend validation is enabled.</p><p>Public shop pages are also paused while legacy data is reviewed.</p>');
+  return;
  }
  if(storeMatch){
-  const id=storeMatch[1].toUpperCase();render("NeoFind Shop",'<div id="nfPublicStatus" class="nf-store-status">Loading shop…</div><div id="nfPublicProducts" class="nf-store-grid"></div>');
-  ready(async()=>{const status=document.getElementById("nfPublicStatus"),target=document.getElementById("nfPublicProducts");try{const snap=await db.collection("customShops").doc(id).get();if(!snap.exists){status.textContent="Shop not found.";return;}const shop=snap.data()||{};document.querySelector("h1").textContent=shop.name||"NeoFind Shop";status.textContent="Shop ID: "+id;(shop.products||[]).forEach(p=>{const card=document.createElement("article");card.className="nf-store-card";const name=document.createElement("strong");name.textContent=p.name;const info=document.createElement("p");info.textContent=(p.description||p.type)+" · "+p.price+" Orbs · Qty "+p.quantity;card.append(name,info);target.append(card);});}catch(e){status.textContent=e.message||"Could not load shop.";}});return;
+  render("NeoFind Shop",'<p class="nf-store-muted">Public shop pages are temporarily unavailable while legacy documents are migrated to an explicit public schema.</p>');
+  return;
  }
 })();
 
 const NEO_ADVENT_REWARDS=["5 Orbs","8 Orbs","2 Spins","Normal Chest","Rare Chest","25 Orbs","15 Orbs","1 Spin","Normal Chest","30 Orbs","2 Spins","Rare Chest","25 Orbs","Rare Chest","2 Normal Chests","50 Orbs","2 Spins","NeoFind Chest","Epic Chest","75 Orbs","3 Spins","NeoFind Chest","Christmas Present","Gold · 2 months + Snowman Badge + Present"];
-async function neoAdventRequest(action,day){const user=typeof auth!=="undefined"?auth.currentUser:null;if(!user)throw new Error("NOT_SIGNED_IN");const token=await user.getIdToken(),response=await fetch("https://us-central1-neofind-f8213.cloudfunctions.net/adventCalendar",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action,day})}),data=await response.json().catch(()=>({}));if(!response.ok||data.ok!==true)throw new Error(data.error||"REQUEST_FAILED");return data;}
-function renderNeoAdventCalendar(state){const grid=document.getElementById("neoAdventCalendarGrid");if(!grid)return;const claimed=new Set(state.claimedDays||[]),today=Number(state.currentDay||0);grid.innerHTML="";for(let day=1;day<=24;day++){const b=document.createElement("button"),done=claimed.has(day),locked=day>today;b.type="button";b.className="neo-advent-day "+(done?"claimed":locked?"locked":"available");b.disabled=done||locked;const n=document.createElement("strong"),s=document.createElement("small");n.textContent=done?"✓":String(day).padStart(2,"0");s.textContent=done?"CLAIMED":locked?"LOCKED":NEO_ADVENT_REWARDS[day-1];b.append(n,s);if(!done&&!locked)b.addEventListener("click",()=>claimNeoAdventDay(day,b));grid.append(b);}const p=document.getElementById("neoAdventOpenPresent");p.textContent="Open present ×"+Number(state.presents||0);p.disabled=Number(state.presents||0)<1;}
+async function neoAdventRequest(action,day){
+ if(window.NeoFindFeatures.guard("adventCalendar",false))throw new Error("TEMPORARILY_DISABLED");
+ const user=typeof auth!=="undefined"?auth.currentUser:null;if(!user)throw new Error("NOT_SIGNED_IN");const token=await user.getIdToken(),response=await fetch("https://us-central1-neofind-f8213.cloudfunctions.net/adventCalendar",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action,day})}),data=await response.json().catch(()=>({}));if(!response.ok||data.ok!==true)throw new Error(data.error||"REQUEST_FAILED");return data;
+}
+function renderNeoAdventCalendar(state){if(window.NeoFindFeatures.isDisabled("adventCalendar"))return;const grid=document.getElementById("neoAdventCalendarGrid");if(!grid)return;const claimed=new Set(state.claimedDays||[]),today=Number(state.currentDay||0);grid.innerHTML="";for(let day=1;day<=24;day++){const b=document.createElement("button"),done=claimed.has(day),locked=day>today;b.type="button";b.className="neo-advent-day "+(done?"claimed":locked?"locked":"available");b.disabled=done||locked;const n=document.createElement("strong"),s=document.createElement("small");n.textContent=done?"✓":String(day).padStart(2,"0");s.textContent=done?"CLAIMED":locked?"LOCKED":NEO_ADVENT_REWARDS[day-1];b.append(n,s);if(!done&&!locked)b.addEventListener("click",()=>claimNeoAdventDay(day,b));grid.append(b);}const p=document.getElementById("neoAdventOpenPresent");p.textContent="Open present ×"+Number(state.presents||0);p.disabled=Number(state.presents||0)<1;}
 async function refreshNeoAdventCalendar(){const s=document.getElementById("neoAdventCalendarStatus");if(s)s.textContent="Synchronizing with your NeoFind account…";try{const d=await neoAdventRequest("state");renderNeoAdventCalendar(d);if(s)s.textContent="Calendar synchronized. Every unlocked day can be claimed once.";}catch(e){if(s)s.textContent=e.message==="NOT_SIGNED_IN"?"Sign in to your NeoFind account to use the calendar.":e.message;}}
 async function claimNeoAdventDay(day,button){button.disabled=true;const s=document.getElementById("neoAdventCalendarStatus");if(s)s.textContent="Opening day "+day+"…";try{const r=await neoAdventRequest("claim",day),v=r.reward||{},a=[];if(v.orbs)a.push("+"+v.orbs+" Orbs");if(v.spins)a.push("+"+v.spins+" bonus spins");if(v.chest)a.push((v.count||1)+" × "+v.chest+" chest");if(v.present)a.push("Christmas Present");if(v.goldDays)a.push("Gold for 2 months");if(v.badge)a.push("Snowman Badge");if(s)s.textContent="Day "+day+" claimed: "+a.join(" · ");await refreshNeoAdventCalendar();if(typeof syncUserEconomy==="function"&&auth.currentUser)await syncUserEconomy(auth.currentUser);}catch(e){if(s)s.textContent=e.message;await refreshNeoAdventCalendar();}}
 async function openNeoAdventPresent(){const b=document.getElementById("neoAdventOpenPresent");b.disabled=true;const s=document.getElementById("neoAdventCalendarStatus");try{const r=await neoAdventRequest("open_present");if(s)s.textContent="Christmas Present opened: "+r.drop+"!";await refreshNeoAdventCalendar();if(typeof syncUserEconomy==="function"&&auth.currentUser)await syncUserEconomy(auth.currentUser);}catch(e){if(s)s.textContent=e.message;await refreshNeoAdventCalendar();}}
-function openNeoAdventCalendar(){const m=document.getElementById("neoAdventCalendarModal");if(m)m.style.display="flex";refreshNeoAdventCalendar();}
+function openNeoAdventCalendar(){const m=document.getElementById("neoAdventCalendarModal");if(m)m.style.display="flex";const s=document.getElementById("neoAdventCalendarStatus");if(s)s.textContent=window.NeoFindFeatures.message("adventCalendar");const grid=document.getElementById("neoAdventCalendarGrid");if(grid)grid.innerHTML="";const present=document.getElementById("neoAdventOpenPresent");if(present)present.disabled=true;}
 function closeNeoAdventCalendar(){const m=document.getElementById("neoAdventCalendarModal");if(m)m.style.display="none";}
 
 </script>
-<script src="/holiday.js"></script>
+<script src="./holiday.js"></script>
 </body>
 </html>

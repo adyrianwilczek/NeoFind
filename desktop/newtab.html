@@ -6,27 +6,22 @@
 </head>
 <body class="newtab-page" data-newtab-background="classic">
 <main class="newtab-inner" id="newtabMain">
-  <div class="newtab-brand"><img src="icon_round.png" alt="NeoFind logo"><span>New Tab</span></div>
+  <div class="newtab-brand"><img src="icon_round.png" alt="NeoFind logo"><span id="newtabBrandTitle">New Tab</span></div>
   <form id="webSearch" class="newtab-search">
     <div id="newtabSearchEnginePicker" class="search-engine-picker">
       <button id="newtabSearchEngineButton" class="search-engine-button" type="button" aria-haspopup="menu" aria-expanded="false" title="Choose search engine" aria-label="Choose search engine">
-        <span id="newtabSearchEngineLogo" class="search-engine-logo google-logo" aria-hidden="true">G</span>
+        <img id="newtabSearchEngineLogo" class="search-engine-logo" src="logos/google.svg" alt="" aria-hidden="true">
         <span class="search-engine-chevron" aria-hidden="true">⌄</span>
       </button>
       <div id="newtabSearchEngineMenu" class="search-engine-menu hidden" role="menu" aria-label="Search in">
-        <div class="search-engine-menu-title">Search in:</div>
-        <button class="search-engine-option" type="button" role="menuitemradio" aria-checked="true" data-engine="google"><img class="search-engine-logo" src="logos/google.svg" alt=""><span>Google</span><span class="search-engine-default">Default</span><span class="search-engine-check">✓</span></button>
-        <button class="search-engine-option" type="button" role="menuitemradio" aria-checked="false" data-engine="neofind"><img class="search-engine-logo" src="logos/neofind.svg" alt=""><span>NeoFind</span><span class="search-engine-default"></span><span class="search-engine-check">✓</span></button>
-        <button class="search-engine-option" type="button" role="menuitemradio" aria-checked="false" data-engine="bing"><img class="search-engine-logo" src="logos/bing.svg" alt=""><span>Bing</span><span class="search-engine-default"></span><span class="search-engine-check">✓</span></button>
-        <button class="search-engine-option" type="button" role="menuitemradio" aria-checked="false" data-engine="duckduckgo"><img class="search-engine-logo" src="logos/duckduckgo.svg" alt=""><span>DuckDuckGo</span><span class="search-engine-default"></span><span class="search-engine-check">✓</span></button>
-        <button class="search-engine-option" type="button" role="menuitemradio" aria-checked="false" data-engine="wikipedia"><img class="search-engine-logo" src="logos/wikipedia.svg" alt=""><span>Wikipedia</span><span class="search-engine-default"></span><span class="search-engine-check">✓</span></button>
-        <button class="search-engine-option" type="button" role="menuitemradio" aria-checked="false" data-engine="ulululu"><img class="search-engine-logo" src="logos/ulululu.svg" alt=""><span>ulululu</span><span class="search-engine-default"></span><span class="search-engine-check">✓</span></button>
+        <div id="newtabSearchMenuTitle" class="search-engine-menu-title">Search in:</div>
       </div>
     </div>
     <input id="searchText" type="search" placeholder="Search in web" autocomplete="off" autofocus>
     <button type="submit" id="newtabSearchSubmit" title="Search" aria-label="Search">↵</button>
   </form>
-    <div class="newtab-section-heading"><h2 class="newtab-section-title">Your shortcuts</h2><span class="newtab-section-caption">Recently visited</span></div>
+  <p id="newtabStatus" class="newtab-status" role="status" aria-live="polite"></p>
+  <div class="newtab-section-heading"><h2 id="newtabRecentTitle" class="newtab-section-title">Recent sites</h2><span id="newtabRecentCaption" class="newtab-section-caption">Saved on this device</span></div>
   <section id="recentSites" class="newtab-sites" aria-live="polite"></section>
 </main>
 <main id="announcementsRoot" class="announcements-shell" hidden>
@@ -120,65 +115,222 @@
     document.getElementById("refreshAnnouncements").addEventListener("click", () => location.reload());
     return;
   }
-  const input=document.getElementById("searchText");
-  const picker=document.getElementById("newtabSearchEnginePicker");
-  const button=document.getElementById("newtabSearchEngineButton");
-  const menu=document.getElementById("newtabSearchEngineMenu");
-  const logo=document.getElementById("newtabSearchEngineLogo");
-  const options=Array.from(menu.querySelectorAll(".search-engine-option"));
-  const providers={
-    google:{label:"Google",logoUrl:"logos/google.svg",search:q=>"https://www.google.com/search?q="+encodeURIComponent(q)},
-    neofind:{label:"NeoFind",logoUrl:"logos/neofind.svg",search:q=>"https://neofind.pl/app/?q="+encodeURIComponent(q)},
-    bing:{label:"Bing",logoUrl:"logos/bing.svg",search:q=>"https://www.bing.com/search?q="+encodeURIComponent(q)},
-    duckduckgo:{label:"DuckDuckGo",logoUrl:"logos/duckduckgo.svg",search:q=>"https://duckduckgo.com/?q="+encodeURIComponent(q)},
-    wikipedia:{label:"Wikipedia",logoUrl:"logos/wikipedia.svg",search:q=>"https://en.wikipedia.org/w/index.php?search="+encodeURIComponent(q)},
-    ulululu:{label:"ulululu",logoUrl:"logos/ulululu.svg",search:q=>"https://ulululu.neofind.local/?q="+encodeURIComponent(q)}
+  const input = document.getElementById("searchText");
+  const submit = document.getElementById("newtabSearchSubmit");
+  const button = document.getElementById("newtabSearchEngineButton");
+  const menu = document.getElementById("newtabSearchEngineMenu");
+  const logo = document.getElementById("newtabSearchEngineLogo");
+  const status = document.getElementById("newtabStatus");
+  const host = document.getElementById("recentSites");
+  const bridge = window.neoNewTab;
+  const translations = {
+    en: {newTab:"New Tab",chooseSearchEngine:"Choose search engine",searchIn:"Search in:",searchPlaceholder:"Search the web",search:"Search",recentTitle:"Recent sites",recentCaption:"Saved on this device",emptyRecent:"Websites you open will appear here when history saving is on.",historyOff:"History saving is off. Recent sites are hidden.",historyOffCaption:"History saving is off",defaultProvider:"Default",searchError:"Could not open the search. Try again.",preferencesError:"Could not load or save personalization settings.",bridgeUnavailable:"New Tab preferences are unavailable. Reload the tab in NeoFind Browser.",loading:"Loading…"},
+    pl: {newTab:"Nowa karta",chooseSearchEngine:"Wybierz wyszukiwarkę",searchIn:"Szukaj w:",searchPlaceholder:"Szukaj w internecie",search:"Szukaj",recentTitle:"Ostatnie strony",recentCaption:"Zapisane na tym urządzeniu",emptyRecent:"Odwiedzone strony pojawią się tutaj, gdy zapis historii jest włączony.",historyOff:"Zapis historii jest wyłączony. Ostatnie strony są ukryte.",historyOffCaption:"Zapis historii jest wyłączony",defaultProvider:"Domyślna",searchError:"Nie udało się otworzyć wyszukiwania. Spróbuj ponownie.",preferencesError:"Nie udało się wczytać lub zapisać ustawień personalizacji.",bridgeUnavailable:"Ustawienia nowej karty są niedostępne. Odśwież kartę w NeoFind Browser.",loading:"Wczytywanie…"},
+    es: {newTab:"Nueva pestaña",chooseSearchEngine:"Elegir motor de búsqueda",searchIn:"Buscar en:",searchPlaceholder:"Buscar en la web",search:"Buscar",recentTitle:"Sitios recientes",recentCaption:"Guardado en este dispositivo",emptyRecent:"Los sitios que abras aparecerán aquí cuando el historial esté activado.",historyOff:"El guardado del historial está desactivado. Los sitios recientes están ocultos.",historyOffCaption:"Historial desactivado",defaultProvider:"Predeterminado",searchError:"No se pudo abrir la búsqueda. Inténtalo de nuevo.",preferencesError:"No se pudieron cargar o guardar las preferencias de personalización.",bridgeUnavailable:"Las preferencias de la nueva pestaña no están disponibles. Recarga la pestaña en NeoFind Browser.",loading:"Cargando…"},
+    fr: {newTab:"Nouvel onglet",chooseSearchEngine:"Choisir le moteur de recherche",searchIn:"Rechercher dans :",searchPlaceholder:"Rechercher sur le Web",search:"Rechercher",recentTitle:"Sites récents",recentCaption:"Enregistré sur cet appareil",emptyRecent:"Les sites ouverts apparaîtront ici lorsque l’historique sera activé.",historyOff:"L’enregistrement de l’historique est désactivé. Les sites récents sont masqués.",historyOffCaption:"Historique désactivé",defaultProvider:"Par défaut",searchError:"Impossible d’ouvrir la recherche. Réessayez.",preferencesError:"Impossible de charger ou d’enregistrer les préférences de personnalisation.",bridgeUnavailable:"Les préférences du nouvel onglet sont indisponibles. Actualisez l’onglet dans NeoFind Browser.",loading:"Chargement…"}
   };
-  let provider=localStorage.getItem("neoBrowserSearchEngine")||"google";
-  if(!providers[provider])provider="google";
-  function renderProvider(){
-    const p=providers[provider];
-    logo.className="search-engine-logo";
-    logo.src=p.logoUrl;
-    logo.alt="";
-    button.title="Search in: "+p.label;
-    button.setAttribute("aria-label","Search in: "+p.label);
-    options.forEach(option=>option.setAttribute("aria-checked",String(option.dataset.engine===provider)));
+  let language = "en";
+  let providers = [];
+  let preferences = null;
+  let catalogSignature = "";
+  const words = () => translations[language] || translations.en;
+  const readLegacy = key => { try { return localStorage.getItem(key); } catch { return null; } };
+  const writeLegacy = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+  function showStatus(message) { status.textContent = message || ""; }
+  function applyLanguage() {
+    const text = words();
+    document.documentElement.lang = language;
+    document.title = text.newTab;
+    document.getElementById("newtabBrandTitle").textContent = text.newTab;
+    document.getElementById("newtabSearchMenuTitle").textContent = text.searchIn;
+    document.getElementById("newtabRecentTitle").textContent = text.recentTitle;
+    document.getElementById("newtabRecentCaption").textContent = text.recentCaption;
+    menu.setAttribute("aria-label", text.searchIn);
+    button.title = text.chooseSearchEngine;
+    button.setAttribute("aria-label", text.chooseSearchEngine);
+    input.placeholder = text.searchPlaceholder;
+    input.setAttribute("aria-label", text.searchPlaceholder);
+    submit.title = text.search;
+    submit.setAttribute("aria-label", text.search);
   }
-  function closeMenu(){menu.classList.add("hidden");button.setAttribute("aria-expanded","false");}
-  button.addEventListener("click",()=>{
-    const opening=menu.classList.contains("hidden");
-    menu.classList.toggle("hidden",!opening);
-    button.setAttribute("aria-expanded",String(opening));
+  function setUnavailable(message) {
+    input.disabled = true;
+    submit.disabled = true;
+    button.disabled = true;
+    showStatus(message);
+    host.replaceChildren();
+    const empty = document.createElement("div");
+    empty.className = "newtab-empty";
+    empty.textContent = message;
+    host.append(empty);
+  }
+  function setMenuOpen(open, focusOption = false) {
+    menu.classList.toggle("hidden", !open);
+    button.setAttribute("aria-expanded", String(open));
+    if (open && focusOption) {
+      const selected = menu.querySelector('.search-engine-option[aria-checked="true"]') || menu.querySelector(".search-engine-option");
+      if (selected) selected.focus();
+    }
+  }
+  async function selectProvider(id) {
+    if (!providers.some(provider => provider.id === id)) return;
+    const option = Array.from(menu.querySelectorAll(".search-engine-option")).find(item => item.dataset.engine === id);
+    if (option) option.disabled = true;
+    showStatus("");
+    try {
+      const state = await bridge.setPreferences({ searchProvider: id });
+      applyPreferences(state);
+      setMenuOpen(false);
+      input.focus();
+    } catch { showStatus(words().preferencesError); }
+    finally { if (option) option.disabled = false; }
+  }
+  function renderProviderCatalog() {
+    const signature = providers.map(provider => [provider.id, provider.label, provider.logoUrl].join("|")).join(";");
+    if (signature !== catalogSignature) {
+      catalogSignature = signature;
+      menu.querySelectorAll(".search-engine-option").forEach(option => option.remove());
+      for (const provider of providers) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "search-engine-option";
+        option.setAttribute("role", "menuitemradio");
+        option.dataset.engine = provider.id;
+        const image = document.createElement("img");
+        image.className = "search-engine-logo";
+        image.src = provider.logoUrl;
+        image.alt = "";
+        const label = document.createElement("span");
+        label.textContent = provider.label;
+        const defaultMark = document.createElement("span");
+        defaultMark.className = "search-engine-default";
+        const check = document.createElement("span");
+        check.className = "search-engine-check";
+        check.setAttribute("aria-hidden", "true");
+        check.textContent = "✓";
+        option.append(image, label, defaultMark, check);
+        option.addEventListener("click", () => selectProvider(provider.id));
+        menu.append(option);
+      }
+    }
+    const selected = providers.find(provider => preferences && provider.id === preferences.searchProvider) || providers[0];
+    if (!selected) { setUnavailable(words().preferencesError); return; }
+    logo.src = selected.logoUrl;
+    logo.alt = "";
+    button.title = words().searchIn + " " + selected.label;
+    button.setAttribute("aria-label", words().searchIn + " " + selected.label);
+    menu.querySelectorAll(".search-engine-option").forEach(option => {
+      const active = option.dataset.engine === selected.id;
+      option.setAttribute("aria-checked", String(active));
+      option.tabIndex = active ? 0 : -1;
+      option.querySelector(".search-engine-default").textContent = active ? words().defaultProvider : "";
+    });
+  }
+  function applyBackground() {
+    const allowed = ["classic", "mountains", "sunset", "beach", "snow", "sky"];
+    const selected = preferences && allowed.includes(preferences.newTabBackground) ? preferences.newTabBackground : "classic";
+    document.body.dataset.newtabBackground = selected;
+  }
+  function renderRecentSites() {
+    const text = words();
+    const disabled = !preferences || preferences.historySavingDisabled === true;
+    document.getElementById("newtabRecentCaption").textContent = disabled ? text.historyOffCaption : text.recentCaption;
+    host.replaceChildren();
+    const empty = document.createElement("div");
+    empty.className = "newtab-empty";
+    if (disabled) { empty.textContent = text.historyOff; host.append(empty); return; }
+    const seen = new Set();
+    const rows = (Array.isArray(preferences.recentSites) ? preferences.recentSites : []).filter(row => {
+      try {
+        const url = new URL(row && row.url);
+        if (!["http:", "https:"].includes(url.protocol) || seen.has(url.href)) return false;
+        seen.add(url.href);
+        return true;
+      } catch { return false; }
+    }).slice(0, 10);
+    if (!rows.length) { empty.textContent = text.emptyRecent; host.append(empty); return; }
+    for (const row of rows) {
+      const url = new URL(row.url);
+      const link = document.createElement("a");
+      link.className = "newtab-site";
+      link.href = url.href;
+      link.title = url.href;
+      const icon = document.createElement("img");
+      icon.loading = "lazy";
+      icon.alt = "";
+      icon.src = "icon_round.png";
+      icon.onerror = () => { icon.style.display = "none"; };
+      const label = document.createElement("span");
+      label.textContent = String(row.title || url.hostname).slice(0, 250);
+      link.append(icon, label);
+      host.append(link);
+    }
+  }
+  function applyPreferences(state) {
+    if (!state || typeof state !== "object") throw new Error("Invalid preferences");
+    preferences = state;
+    language = ["en", "pl", "es", "fr"].includes(state.language) ? state.language : "en";
+    providers = (Array.isArray(state.providers) ? state.providers : []).filter(provider =>
+      provider && typeof provider.id === "string" && typeof provider.label === "string" && typeof provider.logoUrl === "string");
+    applyLanguage();
+    if (!providers.length) { setUnavailable(words().preferencesError); return; }
+    renderProviderCatalog();
+    applyBackground();
+    renderRecentSites();
+    showStatus("");
+  }
+  async function loadPreferences() {
+    let state = await bridge.getPreferences();
+    const patch = {};
+    if (state.migrateSearchProvider) {
+      const legacy = readLegacy("neoBrowserSearchEngine");
+      patch.searchProvider = (Array.isArray(state.providers) ? state.providers : []).some(provider => provider.id === legacy) ? legacy : state.searchProvider;
+    }
+    if (state.migrateNewTabBackground) {
+      const legacy = readLegacy("neofind.newTabBackground");
+      patch.newTabBackground = ["classic", "mountains", "sunset", "beach", "snow", "sky"].includes(legacy) ? legacy : state.newTabBackground;
+    }
+    if (Object.keys(patch).length) state = await bridge.migratePreferences(patch);
+    applyPreferences(state);
+    writeLegacy("neoBrowserSearchEngine", state.searchProvider);
+    writeLegacy("neofind.newTabBackground", state.newTabBackground);
+  }
+  button.addEventListener("click", () => setMenuOpen(menu.classList.contains("hidden")));
+  button.addEventListener("keydown", event => {
+    if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); setMenuOpen(true, true); }
   });
-  options.forEach(option=>option.addEventListener("click",()=>{
-    if(!providers[option.dataset.engine])return;
-    provider=option.dataset.engine;
-    localStorage.setItem("neoBrowserSearchEngine",provider);
-    renderProvider();
-    closeMenu();
-    input.focus();
-  }));
-  document.addEventListener("click",event=>{if(!event.target.closest("#newtabSearchEnginePicker"))closeMenu();});
-  document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMenu();});
-  document.getElementById("webSearch").addEventListener("submit",event=>{
+  menu.addEventListener("keydown", event => {
+    const options = Array.from(menu.querySelectorAll(".search-engine-option:not([disabled])"));
+    if (event.key === "Escape") { event.preventDefault(); setMenuOpen(false); button.focus(); return; }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) || !options.length) return;
     event.preventDefault();
-    const query=input.value.trim();
-    if(query){const target=providers[provider].search(query);if(provider==="ulululu"&&window.neoBrowser&&window.neoBrowser.navigate)window.neoBrowser.navigate(target);else location.href=target;}
+    const current = Math.max(0, options.indexOf(document.activeElement));
+    const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+      : event.key === "ArrowUp" ? (current - 1 + options.length) % options.length : (current + 1) % options.length;
+    options[next].focus();
   });
-  renderProvider();
-  const backgroundKey="neofind.newTabBackground";
-  function applyBackground(){
-    const allowed=["classic","mountains","sunset","beach","snow","sky"];
-    const selected=allowed.includes(localStorage.getItem(backgroundKey))?localStorage.getItem(backgroundKey):"classic";
-    document.body.dataset.newtabBackground=selected;
-  }
-  applyBackground();
-  window.addEventListener("storage",event=>{if(event.key===backgroundKey)applyBackground();});
-  const historyKey="neofind.browserHistory";
-  function getHistory(){try{const v=JSON.parse(localStorage.getItem(historyKey)||"[]");return Array.isArray(v)?v:[];}catch{return[];}}
-  async function render(){const host=document.getElementById("recentSites");let rows=[];try{if(window.neoBrowser&&window.neoBrowser.getRecentSites)rows=await window.neoBrowser.getRecentSites();}catch{}if(!rows.length)rows=getHistory();const seen=new Set();rows=rows.filter(x=>x&&/^https?:/i.test(x.url||"")&&!seen.has(x.url)&&seen.add(x.url)).slice(0,10);host.innerHTML="";if(!rows.length){host.innerHTML='<div class="newtab-empty">Your recently opened websites will appear here.</div>';return;}for(const row of rows){let url;try{url=new URL(row.url);}catch{continue;}const a=document.createElement("a");a.className="newtab-site";a.href=row.url;a.title=row.title||url.hostname;const img=document.createElement("img");img.loading="lazy";img.alt="";img.src="https://www.google.com/s2/favicons?domain="+encodeURIComponent(url.hostname)+"&sz=64";img.onerror=()=>{img.src="icon_round.png";};const label=document.createElement("span");label.textContent=row.title||url.hostname;a.append(img,label);host.append(a);}}
-  render();
+  document.addEventListener("click", event => { if (!event.target.closest("#newtabSearchEnginePicker")) setMenuOpen(false); });
+  document.addEventListener("keydown", event => { if (event.key === "Escape" && !menu.classList.contains("hidden")) { setMenuOpen(false); button.focus(); } });
+  document.getElementById("webSearch").addEventListener("submit", async event => {
+    event.preventDefault();
+    const query = input.value.trim();
+    if (!query) return;
+    submit.disabled = true;
+    showStatus("");
+    try {
+      const target = await bridge.buildSearchUrl(query);
+      const parsed = new URL(target);
+      if (parsed.protocol !== "https:") throw new Error("Invalid search URL");
+      location.assign(parsed.href);
+    } catch { showStatus(words().searchError); }
+    finally { submit.disabled = false; }
+  });
+  logo.onerror = () => { logo.onerror = null; logo.src = "icon_round.png"; };
+  applyLanguage();
+  host.textContent = words().loading;
+  if (!bridge) { setUnavailable(words().bridgeUnavailable); return; }
+  bridge.onPreferencesChanged(state => { try { applyPreferences(state); } catch { showStatus(words().preferencesError); } });
+  loadPreferences().catch(() => setUnavailable(words().preferencesError));
 })();
 </script>
 </body></html>

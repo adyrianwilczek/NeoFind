@@ -3,10 +3,17 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "emulators": {
     "firestore": {
       "host": "127.0.0.1",
       "port": 18082
+    },
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 19199
     },
     "hub": {
       "host": "127.0.0.1",

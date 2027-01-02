@@ -5,39 +5,107 @@ const viewport = document.getElementById("pageViewport");
 // Native page content is a separate Electron WebContentsView. CSS overlays cannot cover it,
 // so every app-owned modal must hide that view while open.
 const neoOpenOverlays = new Set();
+const neoFocusReturnTargets = new Map();
+let currentBrowserLanguage = (() => {
+  try {
+    const saved = localStorage.getItem("neofind.browserLanguage");
+    return ["en", "pl", "es", "fr"].includes(saved) ? saved : "en";
+  } catch { return "en"; }
+})();
+let historySavingDisabled = true;
+let historyPreferencesReady = false;
+let personalizationPreferences = null;
+let currentNewTabBackground = "classic";
+function neoPrefersReducedMotion() {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+function getVisibleNeoModal() {
+  const modals = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]'));
+  return modals.filter(modal => !modal.classList.contains("hidden") && !modal.hidden && modal.getClientRects().length).pop() || null;
+}
+function getNeoModalFocusable(modal) {
+  return Array.from(modal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+    .filter(element => element.getClientRects().length && element.getAttribute("aria-hidden") !== "true");
+}
+function trapModalFocus(event) {
+  if (event.key !== "Tab") return;
+  const modal = getVisibleNeoModal();
+  if (!modal) return;
+  const focusable = getNeoModalFocusable(modal);
+  if (!focusable.length) {
+    event.preventDefault();
+    modal.tabIndex = -1;
+    modal.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !modal.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || !modal.contains(active))) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+document.addEventListener("keydown", trapModalFocus, true);
 window.neoSetModalOpen = (key, isOpen) => {
+  const wasOpen = neoOpenOverlays.has(key);
+  if (isOpen && !wasOpen) neoFocusReturnTargets.set(key, document.activeElement);
   if (isOpen) neoOpenOverlays.add(key);
   else neoOpenOverlays.delete(key);
   if (neoOpenOverlays.size) window.neoBrowser.hideContent();
   else window.neoBrowser.showContent();
+  if (isOpen) {
+    requestAnimationFrame(() => {
+      const modal = getVisibleNeoModal();
+      if (modal && !modal.contains(document.activeElement)) {
+        const focusable = getNeoModalFocusable(modal);
+        if (focusable.length) focusable[0].focus();
+        else { modal.tabIndex = -1; modal.focus(); }
+      }
+    });
+  } else if (!neoOpenOverlays.size) {
+    const targets = Array.from(neoFocusReturnTargets.values()).reverse();
+    neoFocusReturnTargets.clear();
+    requestAnimationFrame(() => {
+      const target = targets.find(element => element && document.contains(element) && element.getClientRects().length);
+      if (target && typeof target.focus === "function") target.focus();
+    });
+  }
 };
-
 
 const neoRecommendationBar=document.getElementById("neoRecommendationBar");
 const neoRecommendationButton=document.getElementById("neoRecommendationButton");
 const neoRecommendationDetails=document.getElementById("neoRecommendationDetails");
 const neoRecommendationSites=[
-  {match:h=>h==="cyrber.com"||h==="app.cyrber.com",category:{en:"Cybersecurity",pl:"Cyberbezpieczeństwo",es:"Ciberseguridad"}},
-  {match:h=>h==="metalpro.com.pl",category:{en:"Transport",pl:"Transport",es:"Transporte"}},
-  {match:h=>/(^|\\.)allegro\\.[a-z.]+$/i.test(h),category:{en:"Online shopping",pl:"Zakupy online",es:"Compras online"}},
-  {match:h=>/(^|\\.)spotify\\.[a-z.]+$/i.test(h),category:{en:"Music",pl:"Muzyka",es:"Música"}},
-  {match:h=>/(^|\\.)netflix\\.[a-z.]+$/i.test(h),category:{en:"Movies",pl:"Filmy",es:"Películas"}},
-  {match:h=>h==="citihandlowy.pl"||h.endsWith(".citihandlowy.pl"),category:{en:"Finance",pl:"Finanse",es:"Finanzas"}},
-  {match:h=>h==="r.pl"||h.endsWith(".r.pl"),category:{en:"Travel",pl:"Podróże",es:"Viajes"}}
+  {match:h=>h==="cyrber.com"||h==="app.cyrber.com",category:{en:"Cybersecurity",pl:"Cyberbezpieczeństwo",es:"Ciberseguridad",fr:"Cybersécurité"}},
+  {match:h=>h==="metalpro.com.pl",category:{en:"Transport",pl:"Transport",es:"Transporte",fr:"Transport"}},
+  {match:h=>/(^|\.)allegro\.[a-z.]+$/i.test(h),category:{en:"Online shopping",pl:"Zakupy online",es:"Compras online",fr:"Achats en ligne"}},
+  {match:h=>/(^|\.)spotify\.[a-z.]+$/i.test(h),category:{en:"Music",pl:"Muzyka",es:"Música",fr:"Musique"}},
+  {match:h=>/(^|\.)netflix\.[a-z.]+$/i.test(h),category:{en:"Movies",pl:"Filmy",es:"Películas",fr:"Films"}},
+  {match:h=>h==="citihandlowy.pl"||h.endsWith(".citihandlowy.pl"),category:{en:"Finance",pl:"Finanse",es:"Finanzas",fr:"Finance"}},
+  {match:h=>h==="r.pl"||h.endsWith(".r.pl"),category:{en:"Travel",pl:"Podróże",es:"Viajes",fr:"Voyages"}}
 ];
 const neoRecommendationWords={
   en:{label:"Recommended by NeoFind",for:"Recommended for: "},
   pl:{label:"Polecane przez NeoFind",for:"Polecane do: "},
-  es:{label:"Recomendado por NeoFind",for:"Recomendado para: "}
+  es:{label:"Recomendado por NeoFind",for:"Recomendado para: "},
+  fr:{label:"Recommandé par NeoFind",for:"Recommandé pour : "}
 };
+function normalizeNeoRecommendationHost(url) {
+  try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ""); }
+  catch { return ""; }
+}
 function renderNeoRecommendation(url){
-  let host="";try{host=new URL(url).hostname.toLowerCase().replace(/^www\\./,"");}catch{}
+  const host=normalizeNeoRecommendationHost(url);
   const site=neoRecommendationSites.find(item=>item.match(host));
   if(!site){neoRecommendationBar.hidden=true;neoRecommendationDetails.hidden=true;neoRecommendationButton.setAttribute("aria-expanded","false");return;}
-  const lang=["pl","en","es"].includes(localStorage.getItem("neofind.browserLanguage"))?localStorage.getItem("neofind.browserLanguage"):"en";
+  const lang=neoRecommendationWords[currentBrowserLanguage]?currentBrowserLanguage:"en";
   const words=neoRecommendationWords[lang];
   neoRecommendationButton.textContent=words.label;
-  neoRecommendationDetails.textContent=words.for+site.category[lang];
+  neoRecommendationDetails.textContent=words.for+(site.category[lang]||site.category.en);
   neoRecommendationBar.hidden=false;
   neoRecommendationDetails.hidden=true;
   neoRecommendationButton.setAttribute("aria-expanded","false");
@@ -49,6 +117,8 @@ neoRecommendationButton.addEventListener("click",()=>{
 });
 
 function renderTabs(state) {
+  const focusedTab = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".tab") : null;
+  const focusedTabId = focusedTab && tabsElement.contains(focusedTab) ? focusedTab.dataset.tabId : null;
   tabsElement.replaceChildren();
   for (const tab of state.tabs) {
     const item = document.createElement("div");
@@ -56,7 +126,23 @@ function renderTabs(state) {
     item.title = (tab.isPrivate ? "Private tab · " : "") + (tab.url || "about:blank");
     item.draggable = true;
     item.dataset.tabId = String(tab.id);
-    item.addEventListener("click", () => window.neoBrowser.switchTab(tab.id));
+    item.id = "neo-browser-tab-" + tab.id;
+    item.setAttribute("role", "tab");
+    item.setAttribute("aria-selected", String(tab.id === state.activeTabId));
+    item.tabIndex = -1;
+    if (tab.id === state.activeTabId) item.tabIndex = 0;
+    item.addEventListener("click", () => { item.focus(); window.neoBrowser.switchTab(tab.id); });
+    item.addEventListener("keydown", event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const current = state.tabs.findIndex(candidate => candidate.id === tab.id);
+      const nextIndex = event.key === "Home" ? 0
+        : event.key === "End" ? state.tabs.length - 1
+        : event.key === "ArrowLeft" ? (current - 1 + state.tabs.length) % state.tabs.length
+        : (current + 1) % state.tabs.length;
+      const next = state.tabs[nextIndex];
+      if (next) window.neoBrowser.switchTab(next.id);
+    });
     item.addEventListener("contextmenu", (event) => { event.preventDefault(); showTabContextMenu(event.clientX, event.clientY, tab); });
     item.addEventListener("dragstart", (event) => { event.dataTransfer.setData("text/plain", String(tab.id)); event.dataTransfer.effectAllowed = "move"; item.classList.add("dragging"); });
     item.addEventListener("dragend", () => { item.classList.remove("dragging"); tabsElement.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over")); });
@@ -71,6 +157,7 @@ function renderTabs(state) {
     const close = document.createElement("button");
     close.className = "tab-close";
     close.type = "button";
+    close.tabIndex = tab.id === state.activeTabId ? 0 : -1;
     close.textContent = "×";
     close.title = "Close tab";
     close.setAttribute("aria-label", "Close " + (tab.title || "tab"));
@@ -81,6 +168,10 @@ function renderTabs(state) {
     item.append(title, close);
     tabsElement.append(item);
   }
+  if (focusedTabId) {
+    const replacement = Array.from(tabsElement.querySelectorAll(".tab")).find(item => item.dataset.tabId === focusedTabId);
+    if (replacement) replacement.focus();
+  }
 
   const active = state.tabs.find((tab) => tab.id === state.activeTabId);
   if (active && document.activeElement !== addressInput) addressInput.value = active.url || "";
@@ -90,13 +181,64 @@ function renderTabs(state) {
 }
 
 
-// Firefox-inspired bookmarks toolbar. Bookmarks are stored locally on this device.
+// One core bookmark store. Legacy stores are merged without deleting their backups.
 const pageBookmarksKey = "neofind.pageBookmarks";
+const BOOKMARK_LIMIT = 200;
 const bookmarkButton = document.getElementById("bookmarkCurrent");
 const bookmarksBar = document.getElementById("bookmarksBar");
+function normalizeBookmark(entry) {
+  if (!entry || typeof entry.url !== "string") return null;
+  try {
+    const url = new URL(entry.url);
+    if (!["http:", "https:"].includes(url.protocol)) return null;
+    return { url: url.href, title: String(entry.title || url.hostname).slice(0, 300) };
+  } catch { return null; }
+}
+function readBookmarkStore(key) {
+  try {
+    const items = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(items) ? items.map(normalizeBookmark).filter(Boolean) : [];
+  } catch { return []; }
+}
 function readPageBookmarks() {
-  try { const items = JSON.parse(localStorage.getItem(pageBookmarksKey) || "[]"); return Array.isArray(items) ? items : []; }
-  catch { return []; }
+  return readBookmarkStore(pageBookmarksKey);
+}
+function readBookmarkDeletions() {
+  try {
+    const value = JSON.parse(localStorage.getItem("neofind.bookmarkDeletions") || "[]");
+    return Array.isArray(value) ? value.filter(item => typeof item === "string") : [];
+  } catch { return []; }
+}
+function rememberBookmarkDeletion(url) {
+  const deleted = new Set(readBookmarkDeletions());
+  deleted.add(url);
+  localStorage.setItem("neofind.bookmarkDeletions", JSON.stringify(Array.from(deleted).slice(-1000)));
+}
+function clearBookmarkDeletion(url) {
+  const deleted = readBookmarkDeletions().filter(item => item !== url);
+  localStorage.setItem("neofind.bookmarkDeletions", JSON.stringify(deleted));
+}
+function migrateBookmarkStores() {
+  const merged = new Map();
+  const deleted = new Set(readBookmarkDeletions());
+  for (const key of [pageBookmarksKey, "neofind.importedBookmarks", "neofind.bookmarks"]) {
+    for (const bookmark of readBookmarkStore(key)) {
+      if (!deleted.has(bookmark.url) && !merged.has(bookmark.url)) merged.set(bookmark.url, bookmark);
+    }
+  }
+  const items = Array.from(merged.values()).slice(0, BOOKMARK_LIMIT);
+  localStorage.setItem(pageBookmarksKey, JSON.stringify(items));
+  localStorage.setItem("neofind.bookmarksMigratedV1", "true");
+  return items;
+}
+function removePageBookmark(index) {
+  const items = readPageBookmarks();
+  if (index < 0 || index >= items.length) return;
+  const removed = items.splice(index, 1)[0];
+  rememberBookmarkDeletion(removed.url);
+  localStorage.setItem(pageBookmarksKey, JSON.stringify(items));
+  renderPageBookmarks();
+  updateBookmarkButton(lastTabsState);
 }
 function renderPageBookmarks() {
   if (!bookmarksBar) return;
@@ -105,10 +247,11 @@ function renderPageBookmarks() {
     const link = document.createElement("button");
     link.type = "button";
     link.className = "bookmark-chip";
-    link.title = entry.url + " · Right-click to remove";
+    link.title = entry.url + " · Right-click or press Delete to remove";
+    link.setAttribute("aria-label", "Open bookmark " + (entry.title || entry.url));
     const favicon = document.createElement("img");
     favicon.alt = "";
-    try { favicon.src = "https://www.google.com/s2/favicons?domain=" + encodeURIComponent(new URL(entry.url).hostname) + "&sz=32"; } catch {}
+    favicon.src = "icon_round.png";
     favicon.onerror = () => { favicon.style.display = "none"; };
     const label = document.createElement("span");
     label.textContent = entry.title || entry.url;
@@ -116,14 +259,17 @@ function renderPageBookmarks() {
     link.addEventListener("click", () => window.neoBrowser.navigate(entry.url));
     link.addEventListener("contextmenu", event => {
       event.preventDefault();
-      const items = readPageBookmarks();
-      items.splice(index, 1);
-      localStorage.setItem(pageBookmarksKey, JSON.stringify(items));
-      renderPageBookmarks();
-      updateBookmarkButton(lastTabsState);
+      removePageBookmark(index);
+    });
+    link.addEventListener("keydown", event => {
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        removePageBookmark(index);
+      }
     });
     bookmarksBar.append(link);
   });
+  requestAnimationFrame(updateViewportBounds);
 }
 function updateBookmarkButton(state) {
   if (!bookmarkButton) return;
@@ -141,12 +287,20 @@ bookmarkButton?.addEventListener("click", () => {
   if (!active || active.isPrivate || !/^https?:\/\//i.test(active.url || "")) return;
   const items = readPageBookmarks();
   const existing = items.findIndex(item => item.url === active.url);
-  if (existing >= 0) items.splice(existing, 1);
-  else { items.unshift({ url: active.url, title: active.title || new URL(active.url).hostname }); window.neoBrowser.awardBrowserXp("browser_bookmark_add").catch(()=>{}); }
-  localStorage.setItem(pageBookmarksKey, JSON.stringify(items.slice(0, 40)));
+  if (existing >= 0) {
+    const removed = items.splice(existing, 1)[0];
+    rememberBookmarkDeletion(removed.url);
+  } else {
+    clearBookmarkDeletion(active.url);
+    items.unshift({ url: active.url, title: active.title || new URL(active.url).hostname });
+    window.neoBrowser.awardBrowserXp("browser_bookmark_add").catch(()=>{});
+    completeGtaMission("vice-city-tour");
+  }
+  localStorage.setItem(pageBookmarksKey, JSON.stringify(items.slice(0, BOOKMARK_LIMIT)));
   renderPageBookmarks();
   updateBookmarkButton(lastTabsState);
 });
+migrateBookmarkStores();
 renderPageBookmarks();
 
 // Tab context menu: duplicate and pin actions live on right-click.
@@ -186,18 +340,10 @@ function updateViewportBounds() {
   window.neoBrowser.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
 }
 
-function addressOrSearchTarget(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return value;
-  const isExplicitScheme = /^[a-zA-Z][a-zA-Z\\d+.-]*:/.test(value);
-  const isLocalPath = /^(?:[a-zA-Z]:[\\\\/]|\\\\\\\\|\\.\\.?[\\\\/])/.test(value);
-  const isDomain = /^(?:localhost|(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,})(?::\\d+)?(?:[\\\\/?#].*)?$/.test(value);
-  if (isExplicitScheme || isLocalPath || isDomain) return value;
-  return "https://www.google.com/search?q=" + encodeURIComponent(value);
-}
 document.getElementById("addressForm").addEventListener("submit", (event) => {
   event.preventDefault();
-  window.neoBrowser.navigate(addressOrSearchTarget(addressInput.value));
+  // Main owns address-vs-query classification and the selected search provider.
+  window.neoBrowser.navigate(addressInput.value);
   addressInput.blur();
 });
 
@@ -280,9 +426,12 @@ const sitePermissionFields = {
   notifications: document.getElementById("permissionNotifications")
 };
 let activeSitePermissionOrigin = "";
-function closeSitePermissions() { sitePermissionsOverlay.classList.add("hidden"); window.neoSetModalOpen("site-permissions", false); }
+let siteSecurityGeneration = 0;
+function closeSitePermissions() { siteSecurityGeneration++; sitePermissionsOverlay.classList.add("hidden"); window.neoSetModalOpen("site-permissions", false); }
 
 async function refreshSiteSecurityStatus() {
+  const generation = ++siteSecurityGeneration;
+  const requestTabId = lastTabsState && lastTabsState.activeTabId;
   const connection = document.getElementById("siteSecurityConnection");
   const message = document.getElementById("siteSecurityMessage");
   const certificate = document.getElementById("siteSecurityCertificate");
@@ -296,6 +445,17 @@ async function refreshSiteSecurityStatus() {
   expiry.textContent = "Not checked";
   try {
     const result = await window.neoBrowser.getSiteSecurityForActiveSite();
+    if (generation !== siteSecurityGeneration || requestTabId !== (lastTabsState && lastTabsState.activeTabId)) return;
+    if (result && result.stale) {
+      connection.className = "security-pill unknown";
+      connection.textContent = "Unknown";
+      message.textContent = result.message;
+      certificate.textContent = "Not checked";
+      subject.textContent = "Not checked";
+      expiry.textContent = "Not checked";
+      return;
+    }
+    if (result && result.tabId !== undefined && result.tabId !== requestTabId) return;
     if (!result || !result.ok) {
       connection.className = "security-pill unknown";
       connection.textContent = "Unknown";
@@ -332,6 +492,7 @@ async function refreshSiteSecurityStatus() {
     subject.textContent = details.subject || "Unknown";
     expiry.textContent = details.validTo ? new Date(details.validTo).toLocaleDateString() : "Unknown";
   } catch (error) {
+    if (generation !== siteSecurityGeneration || requestTabId !== (lastTabsState && lastTabsState.activeTabId)) return;
     connection.className = "security-pill unknown";
     connection.textContent = "Unknown";
     message.textContent = "Could not check the certificate: " + String(error.message || error);
@@ -387,7 +548,7 @@ document.getElementById("resetSitePermissions").addEventListener("click", async 
   if (!result || !result.ok) status.textContent = result && result.message ? result.message : "Could not reset permissions.";
   else { status.textContent = "Reset to ask."; closeSitePermissions(); }
 });
-document.getElementById("go").addEventListener("click", () => window.neoBrowser.navigate(addressOrSearchTarget(addressInput.value)));
+document.getElementById("go").addEventListener("click", () => window.neoBrowser.navigate(addressInput.value));
 document.getElementById("newTab").addEventListener("click", () => { const destination = localStorage.getItem("neofind.newTabDestination") || (localStorage.getItem("neofind.newTabOpensNeoFind") === "true" ? "neofind" : "newtab"); window.neoBrowser.createTab(destination === "neofind" ? "about:home" : destination === "blank" ? "about:blank" : "about:newtab"); });
 let lastTabsState = null;
 document.getElementById("back").addEventListener("click", () => window.neoBrowser.back());
@@ -404,16 +565,22 @@ window.neoBrowser.onTabsState((state)=>{
   renderNeoRecommendation(activeRecommendationTab ? activeRecommendationTab.url : "");
   const activeForAdCount = (state.tabs || []).find(tab => tab.id === state.activeTabId);
   renderCurrentTabAdCount(activeForAdCount ? activeForAdCount.blockedAdCount : 0);
-  if (activeForAdCount && !activeForAdCount.isPrivate && /^https?:/i.test(activeForAdCount.url || "")) {
+  if (historyPreferencesReady && !isHistorySavingDisabled() && activeForAdCount && !activeForAdCount.isPrivate && /^https?:/i.test(activeForAdCount.url || "")) {
     window.neoBrowser.recordRecentSite({ url: activeForAdCount.url, title: activeForAdCount.title || activeForAdCount.url }).catch(() => {});
   }
-  const history=getBrowserHistory(), known=new Set(history.map(item=>item.url));
-  if (!isHistorySavingDisabled()) {
-    (state.tabs||[]).forEach(tab=>{if(!tab.isPrivate&&tab.url&&/^https?:/i.test(tab.url)&&!known.has(tab.url)){history.unshift({url:tab.url,title:tab.title||tab.url,visitedAt:Date.now()});known.add(tab.url);}});
-    if(history.length)localStorage.setItem(browserHistoryKey,JSON.stringify(history.slice(0,1000)));
+  if (state.activeTabId !== nativeShopTabId) {
+    selectNativeShopTab(state.activeTabId);
+    refreshNativeShop();
   }
+  updateGtaMissionsFromTabs(state);
 });
 window.addEventListener("resize", updateViewportBounds);
+if (typeof ResizeObserver === "function") {
+  const viewportObserver = new ResizeObserver(() => updateViewportBounds());
+  viewportObserver.observe(viewport);
+  const chrome = document.querySelector(".chrome");
+  if (chrome) viewportObserver.observe(chrome);
+}
 requestAnimationFrame(updateViewportBounds);
 setTimeout(updateViewportBounds, 250);
 
@@ -425,77 +592,134 @@ const historyStoreKey = "neofind.importedHistory";
 const browserThemeKey = "neofind.browserTheme";
 const themeSelect = document.getElementById("browserTheme");
 const newTabBackgroundKey = "neofind.newTabBackground";
+const premiumOnlyBrowserThemes = new Set(["prism","neon","candy","galaxy","lava","ice"]);
 const goldOnlyBrowserThemes = new Set(["gold","oceanic","dream","hologram"]);
+let browserPremiumThemeAccess = false;
 let browserGoldThemeAccess = false;
 let preferredBrowserTheme = localStorage.getItem(browserThemeKey) || "midnight";
+function isBrowserThemeLocked(theme) {
+  return (premiumOnlyBrowserThemes.has(theme) && !browserPremiumThemeAccess)
+    || (goldOnlyBrowserThemes.has(theme) && !browserGoldThemeAccess);
+}
+function refreshBrowserThemeOptions() {
+  Array.from(themeSelect.options).forEach(option => {
+    option.disabled = isBrowserThemeLocked(option.value);
+  });
+}
 function applyBrowserTheme(theme, persist = true) {
   const allowed = ["midnight","ocean","purple","light","aurora","nord","lavender","rose","sunset","ember","forest","sakura","paper","cyber","space","matrix","prism","neon","candy","galaxy","lava","ice","gold","oceanic","dream","hologram","gta6"];
   const requested = allowed.includes(theme) ? theme : "midnight";
-  const locked = goldOnlyBrowserThemes.has(requested) && !browserGoldThemeAccess;
+  const locked = isBrowserThemeLocked(requested);
   const value = locked ? "midnight" : requested;
   document.body.dataset.theme = value;
   themeSelect.value = value;
-  Array.from(themeSelect.options).forEach(option => {
-    option.disabled = goldOnlyBrowserThemes.has(option.value) && !browserGoldThemeAccess;
-  });
+  refreshBrowserThemeOptions();
   if (persist && !locked) {
     preferredBrowserTheme = value;
     try { localStorage.setItem(browserThemeKey, value); } catch {}
   }
+  return value;
 }
-function setBrowserGoldThemeAccess(active) {
-  browserGoldThemeAccess = active === true;
-  Array.from(themeSelect.options).forEach(option => {
-    option.disabled = goldOnlyBrowserThemes.has(option.value) && !browserGoldThemeAccess;
-  });
-  if (browserGoldThemeAccess && goldOnlyBrowserThemes.has(preferredBrowserTheme)) {
+function refreshBrowserThemeAccess() {
+  refreshBrowserThemeOptions();
+  if (!isBrowserThemeLocked(preferredBrowserTheme)) {
     applyBrowserTheme(preferredBrowserTheme, false);
-  } else if (!browserGoldThemeAccess && goldOnlyBrowserThemes.has(themeSelect.value)) {
+  } else if (isBrowserThemeLocked(themeSelect.value)) {
     applyBrowserTheme("midnight", false);
   }
 }
+function setBrowserPremiumThemeAccess(active) {
+  browserPremiumThemeAccess = active === true;
+  refreshBrowserThemeAccess();
+}
+function setBrowserGoldThemeAccess(active) {
+  browserGoldThemeAccess = active === true;
+  refreshBrowserThemeAccess();
+}
 applyBrowserTheme(preferredBrowserTheme, false);
-themeSelect.addEventListener("change", () => applyBrowserTheme(themeSelect.value));
+themeSelect.addEventListener("change", () => {
+  const applied = applyBrowserTheme(themeSelect.value);
+  if (applied === "gta6") completeGtaMission("new-look");
+});
 const backgroundChoiceButtons = Array.from(document.querySelectorAll("[data-bg-choice]"));
 function applyNewTabBackground(name) {
   const allowed = ["classic", "mountains", "sunset", "beach", "snow", "sky"];
   const selected = allowed.includes(name) ? name : "classic";
-  try { localStorage.setItem(newTabBackgroundKey, selected); } catch {}
-  backgroundChoiceButtons.forEach(button => button.classList.toggle("selected", button.dataset.bgChoice === selected));
+  currentNewTabBackground = selected;
+  backgroundChoiceButtons.forEach(button => {
+    const selectedButton = button.dataset.bgChoice === selected;
+    button.classList.toggle("selected", selectedButton);
+    button.setAttribute("aria-pressed", String(selectedButton));
+  });
   return selected;
 }
 applyNewTabBackground(localStorage.getItem(newTabBackgroundKey) || "classic");
-backgroundChoiceButtons.forEach(button => button.addEventListener("click", () => { const previous=localStorage.getItem(newTabBackgroundKey)||"classic"; const next=applyNewTabBackground(button.dataset.bgChoice); if(next!==previous) window.neoBrowser.awardBrowserXp("browser_wallpaper_change").catch(()=>{}); }));
+backgroundChoiceButtons.forEach(button => button.addEventListener("click", async () => {
+  const previous = currentNewTabBackground;
+  const next = applyNewTabBackground(button.dataset.bgChoice);
+  if (next === previous) return;
+  backgroundChoiceButtons.forEach(item => { item.disabled = true; });
+  document.getElementById("personalizationStatus").textContent = "";
+  try {
+    const state = await window.neoBrowser.setPreferences({ newTabBackground: next });
+    applyNewTabBackground(state.newTabBackground);
+    try { localStorage.setItem(newTabBackgroundKey, state.newTabBackground); } catch {}
+    window.neoBrowser.awardBrowserXp("browser_wallpaper_change").catch(() => {});
+  } catch (error) {
+    applyNewTabBackground(previous);
+    document.getElementById("personalizationStatus").textContent = "Could not save the New Tab background: " + String(error.message || error);
+  } finally { backgroundChoiceButtons.forEach(item => { item.disabled = false; }); }
+}));
 
 const gtaMissionStorageKey = "neofind.gta6Missions.v1";
 const gtaMissions = [
-  { id:"first-drive", title:"First Drive", objective:"Open 3 different websites in separate tabs.", reward:15 },
-  { id:"vice-city-tour", title:"Vice City Tour", objective:"Visit a website and add it to bookmarks.", reward:20 },
-  { id:"new-look", title:"New Look", objective:"Equip the GTA VI: Vice City browser theme.", reward:25 },
-  { id:"night-shift", title:"Night Shift", objective:"Open NeoFind settings and explore Personalize.", reward:15 },
-  { id:"full-garage", title:"Full Garage", objective:"Keep 5 browser tabs open at the same time.", reward:30 }
+  { id:"first-drive", title:"First Drive", objective:"Open 3 different websites in separate tabs." },
+  { id:"vice-city-tour", title:"Vice City Tour", objective:"Visit a website and add it to bookmarks." },
+  { id:"new-look", title:"New Look", objective:"Equip the GTA VI: Vice City browser theme." },
+  { id:"night-shift", title:"Night Shift", objective:"Open NeoFind settings and explore Personalize." },
+  { id:"full-garage", title:"Full Garage", objective:"Keep 5 browser tabs open at the same time." }
 ];
+const gtaVisitedSites = new Set();
+function readGtaMissionState() {
+  try {
+    const state = JSON.parse(localStorage.getItem(gtaMissionStorageKey) || "{}");
+    return state && typeof state === "object" && !Array.isArray(state) ? state : {};
+  } catch { return {}; }
+}
+function completeGtaMission(id) {
+  if (!gtaMissions.some(mission => mission.id === id)) return;
+  const state = readGtaMissionState();
+  if (state[id] === true) return;
+  state[id] = true;
+  localStorage.setItem(gtaMissionStorageKey, JSON.stringify(state));
+  renderGtaMissions();
+}
+function updateGtaMissionsFromTabs(state) {
+  for (const tab of state.tabs || []) {
+    if (!tab.isPrivate && /^https?:/i.test(tab.url || "")) gtaVisitedSites.add(tab.url);
+  }
+  if (gtaVisitedSites.size >= 3) completeGtaMission("first-drive");
+  if ((state.tabs || []).filter(tab => !tab.isPrivate).length >= 5) completeGtaMission("full-garage");
+}
 function renderGtaMissions(){
   const host=document.getElementById("gtaMissionBoard"); if(!host)return;
-  let state={}; try{state=JSON.parse(localStorage.getItem(gtaMissionStorageKey)||"{}");}catch{}
+  const state=readGtaMissionState();
   host.replaceChildren();
-  gtaMissions.forEach(m=>{
+  gtaMissions.forEach(mission=>{
     const row=document.createElement("article"); row.className="gta-mission";
-    const info=document.createElement("div"); const title=document.createElement("strong"); title.textContent=m.title;
-    const desc=document.createElement("small"); desc.textContent=m.objective;
-    const reward=document.createElement("span"); reward.className="gta-mission-reward"; reward.textContent="+"+m.reward+" XP";
+    const info=document.createElement("div");
+    const title=document.createElement("strong"); title.textContent=mission.title;
+    const desc=document.createElement("small"); desc.textContent=mission.objective;
     info.append(title,desc);
-    const button=document.createElement("button"); button.type="button"; button.className="secondary-button";
-    button.textContent=state[m.id]?"Completed":"Mark complete";
-    button.disabled=!!state[m.id];
-    button.addEventListener("click",async()=>{
-      if(state[m.id])return;
-      state[m.id]=true; localStorage.setItem(gtaMissionStorageKey,JSON.stringify(state));
-      try{await window.neoBrowser.awardBrowserXp("gta6_mission_"+m.id);}catch{}
-      renderGtaMissions();
-    });
-    row.append(info,reward,button); host.append(row);
+    const status=document.createElement("span");
+    status.className="gta-mission-reward";
+    status.textContent=state[mission.id] === true ? "Completed" : "In progress";
+    row.append(info,status); host.append(row);
   });
+  const note=document.createElement("p");
+  note.className="gta-mission-note";
+  note.textContent="Local objectives only — no XP is awarded in this version.";
+  host.append(note);
 }
 renderGtaMissions();
 
@@ -524,18 +748,45 @@ async function renderBlockedNotifications() {
 window.neoBrowser.onBlockedNotificationsChanged(() => renderBlockedNotifications());
 
 function setSettingsTab(tab) {
-  document.querySelectorAll(".settings-tab").forEach((button) => button.classList.toggle("selected", button.dataset.settingsTab === tab));
-  document.getElementById("settingsGeneral").classList.toggle("hidden", tab !== "general");
-  document.getElementById("settingsPersonalize").classList.toggle("hidden", tab !== "personalize");
-  document.getElementById("settingsImport").classList.toggle("hidden", tab !== "import");
-  document.getElementById("settingsIntegrations").classList.toggle("hidden", tab !== "integrations");
-  document.getElementById("settingsHistory").classList.toggle("hidden", tab !== "history");
-  document.getElementById("settingsPrivacy").classList.toggle("hidden", tab !== "privacy");
+  document.querySelectorAll(".settings-tab").forEach((button) => {
+    const selected = button.dataset.settingsTab === tab;
+    button.classList.toggle("selected", selected);
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  });
+  const sections = {
+    general: "settingsGeneral", personalize: "settingsPersonalize", downloads: "settingsDownloads",
+    passwords: "settingsPasswords", import: "settingsImport", integrations: "settingsIntegrations",
+    history: "settingsHistory", privacy: "settingsPrivacy"
+  };
+  for (const [name, id] of Object.entries(sections)) {
+    const section = document.getElementById(id);
+    if (!section) continue;
+    const hidden = name !== tab;
+    section.classList.toggle("hidden", hidden);
+    section.setAttribute("aria-hidden", String(hidden));
+  }
+  if (tab === "personalize") completeGtaMission("night-shift");
   if (tab === "general") {
     renderBlockedNotifications();
     renderTransferDeviceCode();
   }
 }
+document.querySelector(".settings-tabs")?.addEventListener("keydown", event => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const tabs = Array.from(document.querySelectorAll(".settings-tab:not([disabled])"));
+  if (!tabs.length) return;
+  event.preventDefault();
+  const current = Math.max(0, tabs.indexOf(document.activeElement));
+  const nextIndex = event.key === "Home" ? 0
+    : event.key === "End" ? tabs.length - 1
+    : event.key === "ArrowLeft" ? (current - 1 + tabs.length) % tabs.length
+    : (current + 1) % tabs.length;
+  const next = tabs[nextIndex];
+  next.focus();
+  window.setSettingsTab(next.dataset.settingsTab);
+});
 
 async function renderTransferDeviceCode() {
   const codeNode = document.getElementById("transferDeviceCode");
@@ -557,26 +808,89 @@ async function renderTransferDeviceCode() {
 
 const browserHistoryKey = "neofind.browserHistory";
 const disableHistorySavingKey = "neofind.disableHistorySaving";
-function isHistorySavingDisabled() { return localStorage.getItem(disableHistorySavingKey) === "true"; }
-function getBrowserHistory() { try { const value=JSON.parse(localStorage.getItem(browserHistoryKey)||"[]"); return Array.isArray(value)?value:[]; } catch { return []; } }
-function renderBrowserHistory() {
-  const host=document.getElementById("browserHistoryList"); if(!host)return; host.replaceChildren();
-  const items=getBrowserHistory();
-  if(!items.length){host.textContent="No browsing history yet.";return;}
-  items.slice(0,300).forEach(entry=>{
-    const link=document.createElement("a"); link.href=entry.url; link.textContent=entry.title||entry.url; link.title=entry.url;
-    link.addEventListener("click",event=>{event.preventDefault();window.neoBrowser.createTab(entry.url);closeSettingsPanel();}); host.append(link);
+function isHistorySavingDisabled() { return !historyPreferencesReady || historySavingDisabled; }
+function readLegacyBrowserHistory() {
+  try {
+    const value = JSON.parse(localStorage.getItem(browserHistoryKey) || "[]");
+    if (!Array.isArray(value)) return [];
+    return value.filter(entry => {
+      try { return ["http:", "https:"].includes(new URL(entry && entry.url).protocol); }
+      catch { return false; }
+    });
+  } catch { return []; }
+}
+let browserHistoryRenderVersion = 0;
+async function renderBrowserHistory() {
+  const host = document.getElementById("browserHistoryList");
+  if (!host) return;
+  const version = ++browserHistoryRenderVersion;
+  host.replaceChildren();
+  if (isHistorySavingDisabled()) { host.textContent = "Browsing history saving is off."; return; }
+  host.textContent = "Loading browsing history…";
+  let recent = [];
+  try { recent = await window.neoBrowser.getRecentSites(); }
+  catch { recent = []; }
+  if (version !== browserHistoryRenderVersion) return;
+  const merged = new Map();
+  for (const entry of [...(Array.isArray(recent) ? recent : []), ...readLegacyBrowserHistory()]) {
+    try {
+      const url = new URL(entry.url);
+      if (["http:", "https:"].includes(url.protocol) && !merged.has(url.href)) {
+        merged.set(url.href, { url: url.href, title: String(entry.title || url.hostname).slice(0, 250), visitedAt: Number(entry.visitedAt) || 0 });
+      }
+    } catch {}
+  }
+  const items = Array.from(merged.values()).sort((a, b) => b.visitedAt - a.visitedAt);
+  host.replaceChildren();
+  if (!items.length) { host.textContent = "No browsing history yet."; return; }
+  items.slice(0, 300).forEach(entry => {
+    const link = document.createElement("a");
+    link.href = entry.url;
+    link.textContent = entry.title || entry.url;
+    link.title = entry.url;
+    link.addEventListener("click", event => { event.preventDefault(); window.neoBrowser.createTab(entry.url); closeSettingsPanel(); });
+    host.append(link);
   });
 }
-document.getElementById("clearBrowserHistory").addEventListener("click",()=>{localStorage.removeItem(browserHistoryKey);localStorage.removeItem(historyStoreKey);renderBrowserHistory();});
+document.getElementById("clearBrowserHistory").addEventListener("click", async () => {
+  const button = document.getElementById("clearBrowserHistory");
+  button.disabled = true;
+  try {
+    const result = await window.neoBrowser.clearRecentSites();
+    if (!result || result.ok === false) throw new Error(result && result.message || "Could not clear recent sites.");
+    localStorage.removeItem(browserHistoryKey);
+    localStorage.removeItem(historyStoreKey);
+    if (personalizationPreferences) personalizationPreferences.recentSites = [];
+    await renderBrowserHistory();
+  } catch (error) {
+    document.getElementById("privacyStatus").textContent = "Could not clear browsing history: " + String(error.message || error);
+  } finally { button.disabled = false; }
+});
 const disableHistorySavingToggle = document.getElementById("disableHistorySaving");
-disableHistorySavingToggle.checked = isHistorySavingDisabled();
-disableHistorySavingToggle.addEventListener("change", () => {
-  localStorage.setItem(disableHistorySavingKey, disableHistorySavingToggle.checked ? "true" : "false");
-  if (disableHistorySavingToggle.checked) { localStorage.removeItem(browserHistoryKey); renderBrowserHistory(); }
-  document.getElementById("privacyStatus").textContent = disableHistorySavingToggle.checked
-    ? "Browsing history saving is off. Existing local browsing history was cleared."
-    : "Browsing history saving is on for regular tabs.";
+disableHistorySavingToggle.checked = true;
+disableHistorySavingToggle.disabled = true;
+disableHistorySavingToggle.addEventListener("change", async () => {
+  const next = disableHistorySavingToggle.checked;
+  historySavingDisabled = next;
+  disableHistorySavingToggle.disabled = true;
+  if (next) localStorage.removeItem(browserHistoryKey);
+  try {
+    const state = await window.neoBrowser.setPreferences({ historySavingDisabled: next });
+    applyPersonalizationState(state);
+    try { localStorage.setItem(disableHistorySavingKey, String(next)); } catch {}
+    await migrateLegacyRecentSites();
+    document.getElementById("privacyStatus").textContent = next
+      ? "Browsing history saving is off. Existing local browsing history was cleared."
+      : "Browsing history saving is on for regular tabs.";
+  } catch (error) {
+    historySavingDisabled = true;
+    disableHistorySavingToggle.checked = true;
+    try { await window.neoBrowser.setPreferences({ historySavingDisabled: true }); } catch {}
+    document.getElementById("privacyStatus").textContent = "Could not save the history preference. History saving remains off: " + String(error.message || error);
+  } finally {
+    disableHistorySavingToggle.disabled = false;
+    await renderBrowserHistory();
+  }
 });
 document.getElementById("openIncognito").addEventListener("click", () => {
   window.neoBrowser.createTab("about:home", { private: true });
@@ -584,9 +898,21 @@ document.getElementById("openIncognito").addEventListener("click", () => {
   closeSettingsPanel();
 });
 document.getElementById("clearBrowserData").addEventListener("click", async () => {
-  const status = document.getElementById("privacyStatus"); status.textContent = "Clearing website storage and cache…";
-  try { const result = await window.neoBrowser.clearBrowserData(); if (result.ok) { localStorage.removeItem(browserHistoryKey); localStorage.removeItem(historyStoreKey); status.textContent = "Cookies, cache, website storage and local browsing history cleared."; renderBrowserHistory(); } else status.textContent = "Could not clear all data: " + (result.message || "unknown error"); }
-  catch (error) { status.textContent = "Could not clear browsing data: " + String(error.message || error); }
+  const status = document.getElementById("privacyStatus");
+  const button = document.getElementById("clearBrowserData");
+  button.disabled = true;
+  status.textContent = "Clearing website storage and cache…";
+  try {
+    const result = await window.neoBrowser.clearBrowserData();
+    if (result.ok) {
+      localStorage.removeItem(browserHistoryKey);
+      localStorage.removeItem(historyStoreKey);
+      if (personalizationPreferences) personalizationPreferences.recentSites = [];
+      status.textContent = "Cookies, cache, website storage and local browsing history cleared. App preferences and downloaded files were preserved.";
+      await renderBrowserHistory();
+    } else status.textContent = "Could not clear all data: " + (result.message || "unknown error");
+  } catch (error) { status.textContent = "Could not clear browsing data: " + String(error.message || error); }
+  finally { button.disabled = false; }
 });
 
 const sidebarApps = {
@@ -608,8 +934,7 @@ function renderSidebarApps() {
     if(!enabled[key]) return;
     const button=document.createElement("button"); button.type="button"; button.className="side-icon";
     button.title=app.label; button.setAttribute("aria-label","Open "+app.label);
-    const icon=document.createElement("img"); icon.className="side-app-icon"; icon.alt=""; icon.src=new URL("/favicon.ico",app.url).href;
-    icon.addEventListener("error",()=>{const letter=document.createElement("span"); letter.className="side-app-letter"; letter.textContent=app.label[0]; icon.replaceWith(letter);},{once:true}); button.append(icon);
+    const icon=document.createElement("span"); icon.className="side-app-letter"; icon.textContent=app.icon||app.label[0]; icon.setAttribute("aria-hidden","true"); button.append(icon);
     button.addEventListener("click",()=>key==="spotify"?window.neoBrowser.openSpotify():window.neoBrowser.createTab(app.url)); host.append(button);
   });
 }
@@ -665,6 +990,8 @@ function setImportPreset(preset) {
 const nativeShopOverlay = document.getElementById("nativeShopOverlay");
 const nativeShopStatus = document.getElementById("nativeShopStatus");
 const nativeShopSignIn = document.getElementById("nativeShopSignIn");
+const NATIVE_SHOP_MUTATIONS_DISABLED = true;
+const NATIVE_SHOP_DISABLED_MESSAGE = "Purchases, gifts, slot machine, codes, shop editing and XP awards are temporarily unavailable. Account balance and inventory are read-only.";
 const nativeShopPrices = {
   normal:document.getElementById("nativeShopPriceNormal"),
   rare:document.getElementById("nativeShopPriceRare"),
@@ -675,10 +1002,33 @@ const slotChestSvg={normal:'<svg viewBox="0 0 64 64"><path d="M9 25 14 12h36l5 1
 const slotOrbSvg='<svg viewBox="0 0 100 100"><defs><radialGradient id="slotOrbGradient" cx="30%" cy="25%"><stop stop-color="#fff"/><stop offset=".2" stop-color="#b9faff"/><stop offset=".6" stop-color="#438cff"/><stop offset="1" stop-color="#172caa"/></radialGradient></defs><circle cx="50" cy="50" r="39" fill="url(#slotOrbGradient)" stroke="#8ceaff" stroke-width="3"/><ellipse cx="37" cy="31" rx="12" ry="7" fill="#fff" opacity=".75"/></svg>';
 const slotMachineSymbols={orbs:{svg:slotOrbSvg,label:"ORBS"},normal:{svg:slotChestSvg.normal,label:"NORMAL"},rare:{svg:slotChestSvg.rare,label:"RARE"},epic:{svg:slotChestSvg.epic,label:"EPIC"},neofind:{svg:slotChestSvg.neofind,label:"NEOFIND"},blank:{svg:'<span class="slot-empty-mark">?</span>',label:"EMPTY"}};
 let nativeShopState = null;
+let nativeShopTabId = null;
+let nativeShopExpectedUid = "";
+let nativeShopRequestGeneration = 0;
 let nativeShopLoginPoll = null;
-window.neoBrowser.getShopState().then(state => {
+function selectNativeShopTab(tabId) {
+  const numeric = Number(tabId);
+  const normalized = Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null;
+  if (nativeShopTabId === normalized) return;
+  nativeShopTabId = normalized;
+  nativeShopExpectedUid = "";
+  nativeShopRequestGeneration++;
+  nativeShopState = null;
+  setBrowserPremiumThemeAccess(false);
+  setBrowserGoldThemeAccess(false);
+}
+function requestNativeShopState() {
+  return window.neoBrowser.getShopState(nativeShopTabId, nativeShopExpectedUid);
+}
+const initialShopGeneration = ++nativeShopRequestGeneration;
+requestNativeShopState().then(state => {
+  if (initialShopGeneration !== nativeShopRequestGeneration) return;
+  setBrowserPremiumThemeAccess(!!(state && state.ok && state.signedIn && (state.premium || state.gold)));
   setBrowserGoldThemeAccess(!!(state && state.ok && state.signedIn && state.gold));
-}).catch(() => setBrowserGoldThemeAccess(false));
+}).catch(() => {
+  setBrowserPremiumThemeAccess(false);
+  setBrowserGoldThemeAccess(false);
+});
 function setNativeShopStatus(message, error=false) {
   nativeShopStatus.textContent = message;
   nativeShopStatus.style.color = error ? "#ff9292" : "";
@@ -716,6 +1066,7 @@ function renderNativeLevel(data){
 }
 function renderNativeShop(state) {
   nativeShopState = state;
+  setBrowserPremiumThemeAccess(!!(state && state.ok && state.signedIn && (state.premium || state.gold)));
   setBrowserGoldThemeAccess(!!(state && state.ok && state.signedIn && state.gold));
   renderNativeLevel(state && state.levelData);
   nativeShopSignIn.classList.toggle("hidden", !!(state && state.signedIn));
@@ -725,16 +1076,16 @@ function renderNativeShop(state) {
   const slotLimit = Number(state && state.slotMachineLimit || 1);
   const slotUses = Number(state && state.slotMachineUses || 0);
   document.getElementById("slotMachineUses").textContent = state && state.signedIn ? slotUses + " / " + slotLimit + " used today" : "Sign in to spin";
-  document.getElementById("slotMachineSpin").disabled = !(state && state.ok && state.signedIn) || slotUses >= slotLimit;
+  document.getElementById("slotMachineSpin").disabled = NATIVE_SHOP_MUTATIONS_DISABLED || !(state && state.ok && state.signedIn) || slotUses >= slotLimit;
   document.getElementById("nativeShopPremium").classList.toggle("hidden", !(state && state.premium));
   document.getElementById("nativeShopPremiumPrice").textContent = state && state.premiumPrice ? Number(state.premiumPrice).toLocaleString() + " Orbs" : "1000 Orbs";
   const premiumButton = document.getElementById("nativeShopBuyPremium");
-  premiumButton.disabled = !(state && state.ok && state.signedIn) || !!(state && (state.premium || state.gold));
+  premiumButton.disabled = NATIVE_SHOP_MUTATIONS_DISABLED || !(state && state.ok && state.signedIn) || !!(state && (state.premium || state.gold));
   premiumButton.textContent = state && state.premium ? "Already active" : state && state.gold ? "Gold active" : "Buy Premium";
   document.getElementById("nativeShopPlan").textContent = "Current plan: " + (state && state.plan === "gold" ? "◆ Gold" : state && state.plan === "premium" ? "◆ Premium" : "Free");
   document.body.classList.toggle("neo-gold-active", !!(state && state.gold));
   const goldButton = document.getElementById("nativeShopBuyGold");
-  goldButton.disabled = !(state && state.ok && state.signedIn) || !!(state && (state.premium || state.gold));
+  goldButton.disabled = NATIVE_SHOP_MUTATIONS_DISABLED || !(state && state.ok && state.signedIn) || !!(state && (state.premium || state.gold));
   goldButton.textContent = state && state.gold ? "Already active" : state && state.premium ? "Premium active" : "Buy Gold";
   document.getElementById("nativeShopGoldPrice").textContent = "2500 Orbs";
   const discount = state && (state.premium || state.gold) ? 50 : (state && state.discountUses > 0 ? state.discountPercent : 0);
@@ -749,17 +1100,24 @@ function renderNativeShop(state) {
     ? ["Normal: "+(inventory.normal||0),"Rare: "+(inventory.rare||0),"Epic: "+(inventory.epic||0),"NeoFind: "+(inventory.neofind||0)].join(" · ")
     : "Sign in to view your inventory.";
   document.querySelectorAll("[data-shop-buy]").forEach(button => {
-    button.disabled = !(state && state.ok && state.signedIn);
+    button.disabled = NATIVE_SHOP_MUTATIONS_DISABLED || !(state && state.ok && state.signedIn);
     button.textContent = state && state.tickets > 0 ? "Use ticket" : "Buy";
+  });
+  document.querySelectorAll("[data-shop-gift]").forEach(button => {
+    button.disabled = NATIVE_SHOP_MUTATIONS_DISABLED;
   });
   if (!state || !state.ok) setNativeShopStatus(state && state.message || "Could not connect to NeoFind.", true);
   else if (!state.signedIn) setNativeShopStatus("Sign in to your NeoFind account to load your Orbs and inventory.");
-  else setNativeShopStatus("Connected to your NeoFind account.");
+  else setNativeShopStatus(NATIVE_SHOP_DISABLED_MESSAGE);
 }
 
 async function refreshNativeShopGifts() {
   const target = document.getElementById("nativeShopGiftsList");
   if (!target) return;
+  if (NATIVE_SHOP_MUTATIONS_DISABLED) {
+    target.textContent = NATIVE_SHOP_DISABLED_MESSAGE;
+    return;
+  }
   if (!nativeShopState || !nativeShopState.signedIn) {
     target.textContent = "Sign in to view received gifts.";
     return;
@@ -848,6 +1206,7 @@ document.getElementById("nativeShopManageStore")?.addEventListener("click", () =
 const slotMachineSpinButton=document.getElementById("slotMachineSpin");
 const slotMachineReels=Array.from(document.querySelectorAll(".slot-reel"));
 function launchSlotJackpotConfetti(){
+  if (neoPrefersReducedMotion()) return;
   const machine=document.getElementById("slotMachine");
   if(!machine)return;
   machine.querySelector(".slot-confetti-burst")?.remove();
@@ -884,12 +1243,16 @@ slotMachineSpinButton.addEventListener("click",async()=>{
   let result;
   try{result=await window.neoBrowser.spinShopSlotMachine();}catch(error){result={ok:false,message:String(error&&error.message||error)};}
   if(result&&result.ok){
-    machine.classList.add("spinning");
-    const symbols=Object.keys(slotMachineSymbols);
-    const shuffle=setInterval(()=>slotMachineReels.forEach(node=>setSlotReel(node,symbols[Math.floor(Math.random()*symbols.length)])),65);
-    await new Promise(resolve=>setTimeout(resolve,700));clearInterval(shuffle);
-    for(let i=0;i<slotMachineReels.length;i++){setSlotReel(slotMachineReels[i],result.reels[i]);slotMachineReels[i].classList.add("reel-stopped");await new Promise(resolve=>setTimeout(resolve,260));}
-    machine.classList.remove("spinning");
+    if (!neoPrefersReducedMotion()) {
+      machine.classList.add("spinning");
+      const symbols=Object.keys(slotMachineSymbols);
+      const shuffle=setInterval(()=>slotMachineReels.forEach(node=>setSlotReel(node,symbols[Math.floor(Math.random()*symbols.length)])),65);
+      await new Promise(resolve=>setTimeout(resolve,700));clearInterval(shuffle);
+      for(let i=0;i<slotMachineReels.length;i++){setSlotReel(slotMachineReels[i],result.reels[i]);slotMachineReels[i].classList.add("reel-stopped");await new Promise(resolve=>setTimeout(resolve,260));}
+      machine.classList.remove("spinning");
+    } else {
+      slotMachineReels.forEach((node, index) => setSlotReel(node, result.reels[index]));
+    }
     const rewards={orbs:"JACKPOT! You won 15,000 Orbs!",normal:"You won a Normal Chest!",rare:"You won a Rare Chest!",epic:"You won an Epic Chest!",neofind:"You won a NeoFind Chest!",none:"No match. Better luck next time."};
     setNativeShopStatus(rewards[result.reward]||"Spin complete.");
     if(result.reward==="orbs")launchSlotJackpotConfetti();
@@ -900,26 +1263,51 @@ slotMachineSpinButton.addEventListener("click",async()=>{
 });
 
 async function refreshNativeShop() {
+  const generation = ++nativeShopRequestGeneration;
+  const tabId = nativeShopTabId;
+  const expectedUid = nativeShopExpectedUid;
   setNativeShopStatus("Syncing your NeoFind account…");
-  const state = await window.neoBrowser.getShopState();
-  renderNativeShop(state);
-  if (state && state.signedIn) stopNativeShopLoginPoll();
-  await refreshNativeShopGifts();
-  return state;
+  try {
+    const state = await requestNativeShopState();
+    if (generation !== nativeShopRequestGeneration || tabId !== nativeShopTabId) return null;
+    if (state && state.error === "AUTH_CHANGED") {
+      selectNativeShopTab(null);
+      renderNativeShop(state);
+      return state;
+    }
+    if (state && state.ok && state.signedIn) {
+      if (state.tabId !== tabId || !state.uid || (expectedUid && state.uid !== expectedUid)) {
+        const mismatch = { ok:false, signedIn:false, error:"AUTH_CHANGED", message:"NeoFind account changed. Reopen Shop sign-in." };
+        selectNativeShopTab(null);
+        renderNativeShop(mismatch);
+        return mismatch;
+      }
+      nativeShopExpectedUid = state.uid;
+    } else if (state && state.ok) {
+      nativeShopExpectedUid = "";
+    }
+    renderNativeShop(state);
+    if (state && state.signedIn) stopNativeShopLoginPoll();
+    await refreshNativeShopGifts();
+    return state;
+  } catch (error) {
+    if (generation !== nativeShopRequestGeneration || tabId !== nativeShopTabId) return null;
+    const state = { ok:false, signedIn:false, message:String(error && error.message || error) };
+    renderNativeShop(state);
+    return state;
+  }
 }
 function startNativeShopLoginPoll() {
   stopNativeShopLoginPoll();
   let checking = false;
   nativeShopLoginPoll = setInterval(async () => {
     if (checking) return;
-    if (nativeShopOverlay.classList.contains("hidden")) { stopNativeShopLoginPoll(); return; }
+    if (nativeShopTabId === null || nativeShopOverlay.classList.contains("hidden")) { stopNativeShopLoginPoll(); return; }
     checking = true;
     try {
-      const state = await window.neoBrowser.getShopState();
+      const state = await refreshNativeShop();
       if (state && state.signedIn) {
         stopNativeShopLoginPoll();
-        renderNativeShop(state);
-        await refreshNativeShopGifts();
         setNativeShopStatus("Connected to your NeoFind account.");
       }
     } catch (_) {}
@@ -927,10 +1315,12 @@ function startNativeShopLoginPoll() {
   }, 2200);
 }
 async function openNativeShop() {
+  const activeId = lastTabsState && lastTabsState.activeTabId;
+  if (activeId) selectNativeShopTab(activeId);
   nativeShopOverlay.classList.remove("hidden");
   window.neoSetModalOpen("native-shop", true);
   const state = await refreshNativeShop();
-  if (!state || !state.signedIn) startNativeShopLoginPoll();
+  if (state && !state.signedIn && !state.needsTab) startNativeShopLoginPoll();
 }
 document.getElementById("sideShop").addEventListener("click", openNativeShop);
 document.getElementById("closeNativeShop").addEventListener("click", closeNativeShop);
@@ -940,7 +1330,11 @@ document.getElementById("nativeShopSignInButton").addEventListener("click", asyn
   setNativeShopStatus("Sign in in the NeoFind tab that just opened. This Shop will connect automatically.");
   const result = await window.neoBrowser.openShopSignIn();
   if (!result || !result.ok) setNativeShopStatus("Could not open NeoFind sign-in. Try again.", true);
-  else startNativeShopLoginPoll();
+  else {
+    selectNativeShopTab(result.tabId);
+    startNativeShopLoginPoll();
+    await refreshNativeShop();
+  }
 });
 document.querySelectorAll("[data-shop-buy]").forEach(button => button.addEventListener("click", async () => {
   const type = button.dataset.shopBuy;
@@ -1140,7 +1534,21 @@ async function submitTransfer() {
   transferSendButton.textContent = "Sending…";
   transferStatus.textContent = "Connecting to the receiving device…";
   const outgoingPayload = { ...pendingTransferPayload };
-  if (transferTextInput.value.trim()) { outgoingPayload.kind = "text"; outgoingPayload.text = transferTextInput.value.trim(); outgoingPayload.url = ""; outgoingPayload.title = "Message from this NeoFind device"; }
+  const originalText = String(pendingTransferPayload.text || "");
+  const editedText = transferTextInput.value;
+  if (editedText !== originalText) {
+    const normalizedText = editedText.trim();
+    if (!normalizedText) {
+      transferStatus.textContent = "Enter a message or restore the original text before sending.";
+      transferSendButton.disabled = false;
+      transferSendButton.textContent = "Send";
+      return;
+    }
+    outgoingPayload.kind = "text";
+    outgoingPayload.text = normalizedText;
+    outgoingPayload.url = "";
+    outgoingPayload.title = "Message from this NeoFind device";
+  }
   const result = await window.neoBrowser.sendToOtherDevice(transferCodeInput.value.trim(), outgoingPayload);
   if (result && result.ok) {
     transferStatus.textContent = "Sent successfully. It will appear in Announcements on the other device.";
@@ -1213,6 +1621,8 @@ document.getElementById("chooseBookmarksFile").addEventListener("click", async (
     const merged = new Map(getImportedBookmarks().map((bookmark) => [bookmark.url, bookmark]));
     imported.forEach((bookmark) => merged.set(bookmark.url, bookmark));
     localStorage.setItem(bookmarkStoreKey, JSON.stringify(Array.from(merged.values())));
+    migrateBookmarkStores();
+    renderPageBookmarks();
     importStatus.textContent = "Imported " + imported.length + " bookmarks from " + document.getElementById("sourceBrowser").value + ". Total saved: " + merged.size + ".";
     renderImportedBookmarks();
   } catch (error) { importStatus.textContent = "Could not import bookmarks: " + String(error.message || error); }
@@ -1231,6 +1641,8 @@ document.getElementById("chooseOperaProfile").addEventListener("click", async ()
       const merged = new Map(getImportedBookmarks().map((bookmark) => [bookmark.url, bookmark]));
       result.bookmarks.forEach((bookmark) => merged.set(bookmark.url, bookmark));
       localStorage.setItem(bookmarkStoreKey, JSON.stringify(Array.from(merged.values())));
+      migrateBookmarkStores();
+      renderPageBookmarks();
     }
     if (selected.history && result.history.length) {
       let existing = [];
@@ -1280,27 +1692,36 @@ setImportPreset("no-cookies");
 
 const updateStatusElement = document.getElementById("updateStatus");
 const checkUpdatesButton = document.getElementById("checkUpdatesButton");
+let latestUpdaterState = window.__neoLastUpdaterState || null;
+function renderUpdateAction(state) {
+  const status = state && state.status;
+  checkUpdatesButton.disabled = ["checking", "downloading"].includes(status);
+  checkUpdatesButton.textContent = status === "downloaded" ? "Install update" : status === "downloading" ? "Downloading..." : status === "checking" ? "Checking..." : "Check for updates";
+}
 window.neoBrowser.getVersion().then((version) => { document.getElementById("appVersion").textContent = "Installed version: " + version; }).catch(() => {});
 window.neoBrowser.onUpdaterState((state) => {
+  latestUpdaterState = state;
   window.__neoLastUpdaterState = state;
   updateStatusElement.textContent = state.message || "Update status changed.";
   if (state.status === "current" && state.version) updateStatusElement.textContent = "Version " + state.version + " is already installed.";
-  checkUpdatesButton.disabled = ["checking", "downloading"].includes(state.status);
-  checkUpdatesButton.textContent = state.status === "downloaded" ? "Install update" : state.status === "downloading" ? "Downloading..." : state.status === "checking" ? "Checking..." : "Check for updates";
+  renderUpdateAction(state);
   window.dispatchEvent(new CustomEvent("neo-updater-state", { detail: state }));
 });
 checkUpdatesButton.addEventListener("click", async () => {
+  const installDownloaded = latestUpdaterState && latestUpdaterState.status === "downloaded";
   checkUpdatesButton.disabled = true;
-  updateStatusElement.textContent = "Checking GitHub Releases...";
+  checkUpdatesButton.textContent = installDownloaded ? "Installing update..." : "Checking...";
+  updateStatusElement.textContent = installDownloaded ? "Installing downloaded update..." : "Checking GitHub Releases...";
   try {
-    const result = await window.neoBrowser.checkForUpdates();
-    if (result && result.message && result.status !== "checking") updateStatusElement.textContent = result.message;
-  } catch (error) { updateStatusElement.textContent = "Could not check for updates: " + String(error.message || error); }
-  finally { checkUpdatesButton.disabled = false; }
+    const result = installDownloaded ? await window.neoBrowser.installUpdate() : await window.neoBrowser.checkForUpdates();
+    if (result && result.message && (installDownloaded || result.status !== "checking")) updateStatusElement.textContent = result.message;
+  } catch (error) {
+    updateStatusElement.textContent = (installDownloaded ? "Could not install update: " : "Could not check for updates: ") + String(error.message || error);
+  } finally { renderUpdateAction(latestUpdaterState); }
 });
 
 
-/* NeoFind Browser 0.1.12: interface languages EN / PL / ES. */
+/* NeoFind Browser: built-in interface languages EN / PL / ES / FR. */
 const browserLanguageKey = "neofind.browserLanguage";
 const languageSelect = document.getElementById("browserLanguage");
 const languageText = {
@@ -1342,9 +1763,11 @@ const languageText = {
   "Mountains": ["Góry", "Montañas"], "Cool alpine landscape": ["Chłodny górski krajobraz", "Paisaje alpino"],
   "Sunset": ["Zachód słońca", "Atardecer"], "Warm evening colors": ["Ciepłe wieczorne kolory", "Colores cálidos del atardecer"],
   "Beach": ["Plaża", "Playa"], "Sea and sand": ["Morze i piasek", "Mar y arena"],
+  "Snow": ["Śnieg", "Nieve"], "Snow and cold": ["Śnieg i chłód", "Nieve y frío"],
   "Sky": ["Niebo", "Cielo"], "Open blue sky": ["Błękitne niebo", "Cielo azul abierto"],
   "Custom background": ["Własne tło", "Fondo personalizado"],
   "Importing your own image is a NeoFind Premium feature. Premium account verification is not connected to this browser build yet.": ["Import własnego obrazu będzie funkcją NeoFind Premium. Weryfikacja konta Premium nie jest jeszcze podłączona w tej wersji przeglądarki.", "Importar tu propia imagen será una función de NeoFind Premium. La verificación Premium aún no está conectada en esta versión del navegador."],
+  "Background images are stored in desktop/backgrounds/. This version uses mountains.svg, sunset.svg, beach.svg, sky.svg and snow.jpg. Keep the same file names when replacing an image.": ["Obrazy teł znajdują się w desktop/backgrounds/. Ta wersja używa mountains.svg, sunset.svg, beach.svg, sky.svg i snow.jpg. Przy wymianie obrazu zachowaj tę samą nazwę pliku.", "Las imágenes de fondo están en desktop/backgrounds/. Esta versión usa mountains.svg, sunset.svg, beach.svg, sky.svg y snow.jpg. Conserva el mismo nombre de archivo al sustituir una imagen."],
   "Browser theme": ["Motyw przeglądarki", "Tema del navegador"],
   "Choose a theme for the browser chrome and tabs.": ["Wybierz motyw interfejsu i kart przeglądarki.", "Elige un tema para la interfaz y las pestañas del navegador."],
   "New tab": ["Nowa karta", "Nueva pestaña"],
@@ -1360,7 +1783,7 @@ const languageText = {
   "Open a private tab. Its browsing history, cookies and site data are not kept after you close the tab. Websites, your network administrator and your internet provider may still see activity.": ["Otwórz kartę prywatną. Po jej zamknięciu historia, pliki cookie i dane stron nie zostaną zachowane. Strony, administrator sieci i dostawca internetu mogą nadal widzieć aktywność.", "Abre una pestaña privada. Al cerrarla, no se conservan el historial, las cookies ni los datos de los sitios. Las páginas, el administrador de red y el proveedor de internet aún podrían ver la actividad."],
   "Open incognito tab": ["Otwórz kartę incognito", "Abrir pestaña de incógnito"],
   "Clear browsing data": ["Wyczyść dane przeglądania", "Borrar datos de navegación"],
-  "Clear cookies, cache and website storage for the regular browser session.": ["Wyczyść pliki cookie, pamięć podręczną i dane stron zwykłej sesji przeglądarki.", "Borra las cookies, la caché y el almacenamiento de sitios de la sesión normal."],
+  "Clear cookies, cache, website storage and recent history for the regular browser session. App preferences, bookmarks, saved passwords and downloaded files are preserved.": ["Wyczyść pliki cookie, pamięć podręczną, dane stron i ostatnią historię zwykłej sesji. Preferencje aplikacji, zakładki, zapisane hasła i pobrane pliki zostaną zachowane.", "Borra las cookies, la caché, los datos de sitios y el historial reciente de la sesión normal. Se conservan las preferencias, los marcadores, las contraseñas guardadas y los archivos descargados."],
   "Clear data": ["Wyczyść dane", "Borrar datos"],
   "Permission requests from supported websites are shown for approval.": ["Prośby o uprawnienia obsługiwanych stron są wyświetlane do zatwierdzenia.", "Las solicitudes de permisos de sitios compatibles se muestran para su aprobación."],
   "Connection safety": ["Bezpieczeństwo połączenia", "Seguridad de la conexión"],
@@ -1402,11 +1825,17 @@ const languageText = {
   "New Tab": ["Nowa karta", "Nueva pestaña"],
   "Loading": ["Ładowanie", "Cargando"],
   "No browsing history yet.": ["Brak historii przeglądania.", "Aún no hay historial de navegación."],
+  "Browsing history saving is off.": ["Zapisywanie historii jest wyłączone.", "El guardado del historial está desactivado."],
+  "Loading browsing history…": ["Wczytywanie historii przeglądania…", "Cargando el historial de navegación…"],
+  "Français (FR)": ["Français (FR)", "Français (FR)"],
+  "Local objectives only — no XP is awarded in this version.": ["Tylko cele lokalne — ta wersja nie przyznaje XP.", "Solo objetivos locales: esta versión no otorga XP."],
+  "Completed": ["Ukończono", "Completado"],
+  "In progress": ["W trakcie", "En curso"],
   "Browsing history saving is off. Existing local browsing history was cleared.": ["Zapisywanie historii jest wyłączone. Lokalna historia została wyczyszczona.", "El guardado del historial está desactivado. Se borró el historial local existente."],
   "Browsing history saving is on for regular tabs.": ["Zapisywanie historii jest włączone dla zwykłych kart.", "El guardado del historial está activado para pestañas normales."],
   "An incognito tab was opened. Close that tab when finished to clear its temporary site data.": ["Otwarto kartę incognito. Zamknij ją po zakończeniu, aby usunąć tymczasowe dane stron.", "Se abrió una pestaña de incógnito. Ciérrala al terminar para borrar los datos temporales de los sitios."],
   "Clearing website storage and cache…": ["Czyszczenie danych stron i pamięci podręcznej…", "Borrando el almacenamiento de sitios y la caché…"],
-  "Cookies, cache, website storage and local browsing history cleared.": ["Wyczyszczono pliki cookie, pamięć podręczną, dane stron i lokalną historię.", "Se borraron las cookies, la caché, los datos de sitios y el historial local."],
+  "Cookies, cache, website storage and local browsing history cleared. App preferences and downloaded files were preserved.": ["Wyczyszczono pliki cookie, pamięć podręczną, dane stron i lokalną historię. Preferencje aplikacji i pobrane pliki zostały zachowane.", "Se borraron las cookies, la caché, los datos de sitios y el historial local. Se conservaron las preferencias de la aplicación y los archivos descargados."],
   "Could not clear browsing data: ": ["Nie udało się wyczyścić danych przeglądania: ", "No se pudieron borrar los datos de navegación: "],
   "Could not clear all data: ": ["Nie udało się wyczyścić wszystkich danych: ", "No se pudieron borrar todos los datos: "],
   "Custom selection updated. Only supported data types will be imported.": ["Zmieniono wybór. Zostaną zaimportowane tylko obsługiwane typy danych.", "Selección actualizada. Solo se importarán los tipos de datos compatibles."],
@@ -1521,28 +1950,80 @@ const languageText = {
 const languageAttributeRecords = new WeakMap();
 const languageTextRecords = new WeakMap();
 function getBrowserLanguage() {
-  const saved = localStorage.getItem(browserLanguageKey);
-  return ["en", "pl", "es", "fr"].includes(saved) ? saved : "en";
+  return ["en", "pl", "es", "fr"].includes(currentBrowserLanguage) ? currentBrowserLanguage : "en";
 }
 const frenchUiText = {
-"Open NeoFind home":"Ouvrir l’accueil NeoFind","New tab":"Nouvel onglet","Back":"Précédent","Forward":"Suivant","Reload":"Actualiser","NeoFind home":"Accueil NeoFind","Search NeoFind or enter an address":"Rechercher avec NeoFind ou saisir une adresse","Go":"Aller","History":"Historique","Account":"Compte","Settings":"Paramètres","General":"Général","Downloads":"Téléchargements","Password Manager":"Gestionnaire de mots de passe","Import":"Importer","Sidebar apps":"Applications latérales","Privacy & security":"Confidentialité et sécurité","Interface language":"Langue de l’interface","Browser theme":"Thème du navigateur","Update ready":"Mise à jour prête","A new update is available.":"Une nouvelle mise à jour est disponible.","Not now":"Plus tard","Update":"Mettre à jour","Open":"Ouvrir","Show in folder":"Afficher dans le dossier","Show password":"Afficher le mot de passe","Hide password":"Masquer le mot de passe","Copy password":"Copier le mot de passe","Delete":"Supprimer","Allow":"Autoriser","Deny":"Refuser","Blocked notifications":"Notifications bloquées","Site permissions":"Autorisations des sites","This site is blocked":"Ce site est bloqué","Neo cannot find this page":"Neo ne trouve pas cette page","Check whether there is a mistake in this address:":"Vérifiez si cette adresse contient une erreur :","Go back":"Retour"
+"Open NeoFind home":"Ouvrir l’accueil NeoFind","New tab":"Nouvel onglet","Back":"Précédent","Forward":"Suivant","Reload":"Actualiser","NeoFind home":"Accueil NeoFind","Search NeoFind or enter an address":"Rechercher avec NeoFind ou saisir une adresse","Go":"Aller","History":"Historique","Account":"Compte","Settings":"Paramètres","General":"Général","Downloads":"Téléchargements","Password Manager":"Gestionnaire de mots de passe","Import":"Importer","Sidebar apps":"Applications latérales","Privacy & security":"Confidentialité et sécurité","Interface language":"Langue de l’interface","Browser theme":"Thème du navigateur","Update ready":"Mise à jour prête","A new update is available.":"Une nouvelle mise à jour est disponible.","Not now":"Plus tard","Update":"Mettre à jour","Open":"Ouvrir","Show in folder":"Afficher dans le dossier","Show password":"Afficher le mot de passe","Hide password":"Masquer le mot de passe","Copy password":"Copier le mot de passe","Delete":"Supprimer","Allow":"Autoriser","Deny":"Refuser","Blocked notifications":"Notifications bloquées","Site permissions":"Autorisations des sites","This site is blocked":"Ce site est bloqué","Neo cannot find this page":"Neo ne trouve pas cette page","Check whether there is a mistake in this address:":"Vérifiez si cette adresse contient une erreur :","Go back":"Retour",
+"Français (FR)":"Français (FR)",
+"Personalize":"Personnaliser",
+"Make NeoFind Browser feel like yours. These choices are saved on this device.":"Personnalisez NeoFind Browser. Ces choix sont enregistrés sur cet appareil.",
+"New Tab background":"Arrière-plan du nouvel onglet",
+"Choose the backdrop shown on the New Tab page. Your selection is saved automatically.":"Choisissez l’arrière-plan du nouvel onglet. Votre sélection est enregistrée automatiquement.",
+"Classic":"Classique","Current NeoFind look":"Apparence actuelle de NeoFind",
+"Mountains":"Montagnes","Cool alpine landscape":"Paysage alpin frais",
+"Sunset":"Coucher de soleil","Warm evening colors":"Couleurs chaudes du soir",
+"Beach":"Plage","Sea and sand":"Mer et sable",
+"Snow":"Neige","Snow and cold":"Neige et froid",
+"Sky":"Ciel","Open blue sky":"Ciel bleu dégagé",
+"Background images are stored in desktop/backgrounds/. This version uses mountains.svg, sunset.svg, beach.svg, sky.svg and snow.jpg. Keep the same file names when replacing an image.":"Les images d’arrière-plan sont stockées dans desktop/backgrounds/. Cette version utilise mountains.svg, sunset.svg, beach.svg, sky.svg et snow.jpg. Conservez le même nom de fichier lors du remplacement d’une image.",
+"Control what NeoFind Browser stores on this device.":"Contrôlez les données que NeoFind Browser stocke sur cet appareil.",
+"Do not save browsing history":"Ne pas enregistrer l’historique de navigation",
+"When enabled, new visits are not added to NeoFind Browser history. This does not erase history imported from another browser.":"Lorsque cette option est activée, les nouvelles visites ne sont pas ajoutées à l’historique. L’historique importé d’un autre navigateur n’est pas effacé.",
+"Incognito mode":"Mode navigation privée",
+"Open a private tab. Its browsing history, cookies and site data are not kept after you close the tab. Websites, your network administrator and your internet provider may still see activity.":"Ouvrez un onglet privé. Son historique, ses cookies et les données des sites ne sont pas conservés après sa fermeture. Les sites, l’administrateur réseau et le fournisseur d’accès peuvent encore voir l’activité.",
+"Open incognito tab":"Ouvrir un onglet privé",
+"Clear browsing data":"Effacer les données de navigation",
+"Clear cookies, cache, website storage and recent history for the regular browser session. App preferences, bookmarks, saved passwords and downloaded files are preserved.":"Efface les cookies, le cache, les données des sites et l’historique récent de la session normale. Les préférences, favoris, mots de passe enregistrés et fichiers téléchargés sont conservés.",
+"Clear data":"Effacer les données",
+"Browsing history":"Historique de navigation",
+"Pages visited in NeoFind Browser on this device.":"Pages visitées avec NeoFind Browser sur cet appareil.",
+"Clear history":"Effacer l’historique",
+"No browsing history yet.":"Aucun historique de navigation.",
+"Browsing history saving is off.":"L’enregistrement de l’historique est désactivé.",
+"Loading browsing history…":"Chargement de l’historique de navigation…",
+"Browsing history saving is off. Existing local browsing history was cleared.":"L’enregistrement de l’historique est désactivé. L’historique local existant a été effacé.",
+"Browsing history saving is on for regular tabs.":"L’enregistrement de l’historique est activé pour les onglets normaux.",
+"Cookies, cache, website storage and local browsing history cleared. App preferences and downloaded files were preserved.":"Les cookies, le cache, les données des sites et l’historique local ont été effacés. Les préférences de l’application et les fichiers téléchargés ont été conservés.",
+"Local objectives only — no XP is awarded in this version.":"Objectifs locaux uniquement — aucun XP n’est attribué dans cette version.",
+"Completed":"Terminé","In progress":"En cours",
+"Choose what opens when you create a tab: a blank page, the NeoFind web app, or a page with recent sites and web search.":"Choisissez ce qui s’ouvre lors de la création d’un onglet : une page vide, l’application Web NeoFind ou une page avec les sites récents et la recherche.",
+"New Tab (recent sites)":"Nouvel onglet (sites récents)",
+"Completely empty tab (about:blank)":"Onglet totalement vide (about:blank)"
+};
+const uiPrefixText = {
+  "Imported bookmarks (": ["Zaimportowane zakładki (", "Marcadores importados (", "Favoris importés ("],
+  "Imported browsing history (": ["Zaimportowana historia przeglądania (", "Historial de navegación importado (", "Historique de navigation importé ("],
+  "Could not clear all data: ": ["Nie udało się wyczyścić wszystkich danych: ", "No se pudieron borrar todos los datos: ", "Impossible d’effacer toutes les données : "],
+  "Could not clear browsing data: ": ["Nie udało się wyczyścić danych przeglądania: ", "No se pudieron borrar los datos de navegación: ", "Impossible d’effacer les données de navigation : "],
+  "Could not clear browsing history: ": ["Nie udało się wyczyścić historii: ", "No se pudo borrar el historial: ", "Impossible d’effacer l’historique : "],
+  "Could not save the history preference. History saving remains off: ": ["Nie udało się zapisać ustawienia historii. Zapis historii pozostaje wyłączony: ", "No se pudo guardar la preferencia del historial. El guardado sigue desactivado: ", "Impossible d’enregistrer la préférence d’historique. L’enregistrement reste désactivé : "],
+  "Could not load personalization preferences. History saving remains off: ": ["Nie udało się wczytać ustawień personalizacji. Zapis historii pozostaje wyłączony: ", "No se pudieron cargar las preferencias. El historial sigue desactivado: ", "Impossible de charger les préférences. L’historique reste désactivé : "],
+  "Could not save the New Tab background: ": ["Nie udało się zapisać tła nowej karty: ", "No se pudo guardar el fondo de la nueva pestaña: ", "Impossible d’enregistrer l’arrière-plan du nouvel onglet : "],
+  "Could not save the interface language: ": ["Nie udało się zapisać języka interfejsu: ", "No se pudo guardar el idioma de la interfaz: ", "Impossible d’enregistrer la langue de l’interface : "],
+  "Installed version: ": ["Zainstalowana wersja: ", "Versión instalada: ", "Version installée : "],
+  "Version ": ["Wersja ", "Versión ", "Version "],
+  "Open ": ["Otwórz ", "Abrir ", "Ouvrir "],
+  "Close ": ["Zamknij ", "Cerrar ", "Fermer "]
 };
 function translateUiText(value, language) {
   if (language === "en") return value;
-  if (language === "fr") { const trimmed = value.trim(); return frenchUiText[trimmed] ? value.replace(trimmed, frenchUiText[trimmed]) : value; }
   const trimmed = value.trim();
-  if (languageText[trimmed]) {
-    const translated = languageText[trimmed][language === "pl" ? 0 : 1];
+  const direct = language === "fr" ? frenchUiText[trimmed] : languageText[trimmed];
+  if (direct) {
+    const translated = language === "fr" ? direct : direct[language === "pl" ? 0 : 1];
     return value.replace(trimmed, translated);
   }
-  if (trimmed.startsWith("Imported bookmarks (") && trimmed.endsWith(")")) return value.replace(trimmed, (language === "pl" ? "Zaimportowane zakładki (" : "Marcadores importados (") + trimmed.slice(20));
-  if (trimmed.startsWith("Imported browsing history (") && trimmed.endsWith(")")) return value.replace(trimmed, (language === "pl" ? "Zaimportowana historia przeglądania (" : "Historial de navegación importado (") + trimmed.slice(27));
-  if (trimmed.startsWith("Could not clear all data: ")) return value.replace("Could not clear all data: ", language === "pl" ? "Nie udało się wyczyścić wszystkich danych: " : "No se pudieron borrar todos los datos: ");
-  if (trimmed.startsWith("Could not clear browsing data: ")) return value.replace("Could not clear browsing data: ", language === "pl" ? "Nie udało się wyczyścić danych przeglądania: " : "No se pudieron borrar los datos de navegación: ");
+  for (const [prefix, translations] of Object.entries(uiPrefixText)) {
+    if (!trimmed.startsWith(prefix.trim())) continue;
+    const translated = translations[language === "pl" ? 0 : language === "es" ? 1 : 2];
+    return value.replace(prefix, translated);
+  }
   return value;
 }
 function applyBrowserLanguage(language) {
   const chosen = ["en", "pl", "es", "fr"].includes(language) ? language : "en";
+  const previousLanguage = currentBrowserLanguage;
+  currentBrowserLanguage = chosen;
   document.documentElement.lang = chosen;
   document.querySelectorAll("body *").forEach((element) => {
     for (const attribute of ["title", "placeholder", "aria-label"]) {
@@ -1554,7 +2035,7 @@ function applyBrowserLanguage(language) {
       }
       const entry = record[attribute];
       const translated = translateUiText(entry.original, chosen);
-      element.setAttribute(attribute, translated);
+      if (element.getAttribute(attribute) !== translated) element.setAttribute(attribute, translated);
       entry.last = translated;
     }
   });
@@ -1573,18 +2054,31 @@ function applyBrowserLanguage(language) {
       languageTextRecords.set(node, record);
     }
     const translated = translateUiText(record.original, chosen);
-    node.nodeValue = translated;
+    if (node.nodeValue !== translated) node.nodeValue = translated;
     record.last = translated;
   });
   if (languageSelect) languageSelect.value = chosen;
+  if (previousLanguage !== chosen) {
+    window.dispatchEvent(new CustomEvent("neo-browser-language-changed", { detail: { language: chosen } }));
+  }
 }
 if (languageSelect) {
   languageSelect.value = getBrowserLanguage();
-  window.neoBrowser.setBrowserLanguage(getBrowserLanguage()).catch(() => {});
-  languageSelect.addEventListener("change", () => {
-    localStorage.setItem(browserLanguageKey, languageSelect.value);
-    window.neoBrowser.setBrowserLanguage(languageSelect.value).catch(() => {});
-    applyBrowserLanguage(languageSelect.value);
+  languageSelect.disabled = true;
+  languageSelect.addEventListener("change", async () => {
+    const next = languageSelect.value;
+    const previous = getBrowserLanguage();
+    languageSelect.disabled = true;
+    try {
+      await window.neoBrowser.setBrowserLanguage(next);
+      applyBrowserLanguage(next);
+      if (personalizationPreferences) personalizationPreferences.language = next;
+      try { localStorage.setItem(browserLanguageKey, next); } catch {}
+    } catch (error) {
+      languageSelect.value = previous;
+      applyBrowserLanguage(previous);
+      document.getElementById("privacyStatus").textContent = "Could not save the interface language: " + String(error.message || error);
+    } finally { languageSelect.disabled = false; }
   });
 }
 applyBrowserLanguage(getBrowserLanguage());
@@ -1597,4 +2091,101 @@ const languageObserver = new MutationObserver(() => {
   });
 });
 languageObserver.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["title", "placeholder", "aria-label"] });
+
+document.querySelectorAll(".settings-tab").forEach(button => {
+  const selected = button.classList.contains("selected");
+  button.type = "button";
+  button.setAttribute("role", "tab");
+  button.setAttribute("aria-selected", String(selected));
+  button.tabIndex = selected ? 0 : -1;
+});
+document.querySelectorAll(".settings-section").forEach(section => {
+  section.setAttribute("role", "tabpanel");
+  section.setAttribute("aria-hidden", String(section.classList.contains("hidden")));
+});
+
+function readLocalPreference(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function applyPersonalizationState(state) {
+  if (!state || typeof state !== "object") throw new Error("Invalid preferences state.");
+  personalizationPreferences = state;
+  historySavingDisabled = state.historySavingDisabled === true;
+  historyPreferencesReady = true;
+  disableHistorySavingToggle.checked = historySavingDisabled;
+  disableHistorySavingToggle.disabled = false;
+  applyNewTabBackground(state.newTabBackground);
+  applyBrowserLanguage(state.language);
+  if (languageSelect) {
+    languageSelect.value = getBrowserLanguage();
+    languageSelect.disabled = false;
+  }
+  const active = lastTabsState && (lastTabsState.tabs || []).find(tab => tab.id === lastTabsState.activeTabId);
+  renderNeoRecommendation(active ? active.url : "");
+  void renderBrowserHistory();
+}
+function buildLegacyMigrationPatch(state) {
+  const patch = {};
+  if (state.migrateSearchProvider) {
+    const legacy = readLocalPreference("neoBrowserSearchEngine");
+    const providers = new Set((state.providers || []).map(provider => provider.id));
+    patch.searchProvider = providers.has(legacy) ? legacy : state.searchProvider;
+  }
+  if (state.migrateNewTabBackground) {
+    const legacy = readLocalPreference(newTabBackgroundKey);
+    patch.newTabBackground = ["classic", "mountains", "sunset", "beach", "snow", "sky"].includes(legacy) ? legacy : state.newTabBackground;
+  }
+  if (state.migrateHistorySavingDisabled) {
+    const legacy = readLocalPreference(disableHistorySavingKey);
+    patch.historySavingDisabled = legacy === null ? state.historySavingDisabled : legacy === "true";
+  }
+  if (state.migrateLanguage) {
+    const legacy = readLocalPreference(browserLanguageKey);
+    patch.language = ["en", "pl", "es", "fr"].includes(legacy) ? legacy : state.language;
+  }
+  return patch;
+}
+function saveLegacyPreferenceBackups(state) {
+  try { localStorage.setItem("neoBrowserSearchEngine", state.searchProvider); } catch {}
+  try { localStorage.setItem(newTabBackgroundKey, state.newTabBackground); } catch {}
+  try { localStorage.setItem(disableHistorySavingKey, String(state.historySavingDisabled === true)); } catch {}
+  try { localStorage.setItem(browserLanguageKey, state.language); } catch {}
+}
+async function migrateLegacyRecentSites() {
+  const marker = "neofind.recentSitesMigratedV1";
+  if (readLocalPreference(marker) === "true" || isHistorySavingDisabled()) return;
+  const legacy = readLegacyBrowserHistory().slice(0, 100).sort((a, b) => (Number(a.visitedAt) || 0) - (Number(b.visitedAt) || 0));
+  let complete = true;
+  for (const entry of legacy) {
+    const recorded = await window.neoBrowser.recordRecentSite({ url: entry.url, title: entry.title || entry.url });
+    if (!recorded) { complete = false; break; }
+  }
+  if (complete) {
+    try { localStorage.setItem(marker, "true"); } catch {}
+  }
+}
+async function initPersonalizationPreferences() {
+  try {
+    let state = await window.neoBrowser.getPreferences();
+    const patch = buildLegacyMigrationPatch(state);
+    if (Object.keys(patch).length) state = await window.neoBrowser.migratePreferences(patch);
+    applyPersonalizationState(state);
+    saveLegacyPreferenceBackups(state);
+    await migrateLegacyRecentSites();
+    const active = lastTabsState && (lastTabsState.tabs || []).find(tab => tab.id === lastTabsState.activeTabId);
+    if (active && !active.isPrivate && !isHistorySavingDisabled() && /^https?:/i.test(active.url || "")) {
+      await window.neoBrowser.recordRecentSite({ url: active.url, title: active.title || active.url });
+    }
+    await renderBrowserHistory();
+  } catch (error) {
+    historySavingDisabled = true;
+    historyPreferencesReady = false;
+    disableHistorySavingToggle.checked = true;
+    disableHistorySavingToggle.disabled = true;
+    if (languageSelect) languageSelect.disabled = false;
+    document.getElementById("privacyStatus").textContent = "Could not load personalization preferences. History saving remains off: " + String(error.message || error);
+    await renderBrowserHistory();
+  }
+}
+void initPersonalizationPreferences();
 
