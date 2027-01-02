@@ -1,4 +1,4 @@
-const CACHE = "neofind-v23";
+const CACHE = "neofind-v24";
 const NETWORK_TIMEOUT_MS = 8000;
 const SCOPE = self.registration.scope.endsWith("/")
   ? self.registration.scope

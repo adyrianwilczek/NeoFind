@@ -19,7 +19,7 @@ const UI_URL = pathToFileURL(path.join(__dirname, '..', 'ui.html')).href;
 const NEW_TAB_URL = pathToFileURL(path.join(__dirname, '..', 'newtab.html')).href;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let quitWasDelayed = false;
-const verification = { marker: 'not-run', cookieFound: true, error: null };
+const verification = { marker: 'not-run', fileMarker: 'not-run', regularFileMarker: null, cookieFound: true, error: null };
 
 function pages() {
   return webContents.getAllWebContents().filter(contents => !contents.isDestroyed());
@@ -86,7 +86,9 @@ app.on('quit', () => {
   try {
     assert.equal(quitWasDelayed, true, 'quit must wait for private cleanup');
     assert.equal(verification.error, null, verification.error || 'private verification failed');
-    assert.equal(verification.marker, null, 'private localStorage must be cleared');
+    assert.equal(verification.marker, null, 'private HTTP localStorage must be cleared');
+    assert.equal(verification.fileMarker, null, 'private file:// localStorage must be cleared');
+    assert.equal(verification.regularFileMarker, 'keep', 'regular app-owned file:// data must survive private clearing');
     assert.equal(verification.cookieFound, false, 'private cookies must be cleared');
     console.log('PHASE1_OK');
   } catch (error) {
@@ -124,6 +126,19 @@ async function runPhase1() {
   assert.equal(clearCookies.some(cookie => cookie.name === 'runtimeCookie'), false);
   assert.equal(fs.readFileSync(sentinel, 'utf8'), 'downloaded files must survive');
   console.log('PHASE1_CLEAR_OK');
+
+  // Arbitrary local files are fail-closed in the address bar and never execute.
+  const arbitraryPath = path.join(userData, 'arbitrary-local.html');
+  fs.writeFileSync(arbitraryPath, '<!doctype html><title>ARBITRARY_FILE_EXECUTED</title><body>arbitrary-local-secret</body>');
+  const arbitraryUrl = pathToFileURL(arbitraryPath).href;
+  const { page: filePage } = await openTab(ui, `${baseUrl}/file-test`);
+  await evaluate(ui.webContents, `window.neoBrowser.navigate(${JSON.stringify(arbitraryUrl)}); true`);
+  await waitFor(() => filePage.getURL().startsWith('data:text/html'), 'arbitrary file disabled page');
+  assert.equal(await evaluate(filePage, 'document.title'), 'Local files disabled');
+  assert.equal(await evaluate(filePage, 'document.body.innerText.includes("Local files are temporarily disabled")'), true);
+  assert.equal(await evaluate(filePage, 'document.body.innerText.includes("arbitrary-local-secret")'), false);
+  assert.equal(filePage.getURL().includes('arbitrary-local'), false);
+  console.log('PHASE1_FILE_BLOCK_OK');
 
   // The same provider must drive New Tab and address-bar classification. External
   // Bing requests are cancelled; only the resulting target URL is inspected.
@@ -166,7 +181,10 @@ async function runPhase1() {
   await setUiPreferences(ui, { historySavingDisabled: false });
   await evaluate(ui.webContents, 'window.neoBrowser.clearRecentSites()');
   const privateUrl = `${baseUrl}/private`;
-  const { id: privateId, page: privatePage } = await openTab(ui, privateUrl, { private: true });
+  const { id: privateId, page: privatePage } = await openTab(ui, 'about:newtab', { private: true });
+  await evaluate(privatePage, 'localStorage.setItem("privateFileMarker", "clear"); true');
+  await evaluate(ui.webContents, `window.neoBrowser.navigate(${JSON.stringify(privateUrl)}); true`);
+  await waitFor(() => privatePage.getURL() === privateUrl, 'private HTTP navigation in the same partition');
   await evaluate(privatePage, 'localStorage.setItem("privateMarker", "clear"); document.cookie = "privateCookie=clear; path=/"; true');
   await sleep(500);
   const privateRecent = await evaluate(ui.webContents, 'window.neoBrowser.getRecentSites()');
@@ -206,6 +224,9 @@ async function runPhase1() {
       verification.marker = await evaluate(verifyView.webContents, 'localStorage.getItem("privateMarker")');
       const cookies = await privateSession.cookies.get({ url: privateUrl });
       verification.cookieFound = cookies.some(cookie => cookie.name === 'privateCookie');
+      await verifyView.webContents.loadURL(NEW_TAB_URL);
+      verification.fileMarker = await evaluate(verifyView.webContents, 'localStorage.getItem("privateFileMarker")');
+      verification.regularFileMarker = await evaluate(ui.webContents, 'localStorage.getItem("neofind.runtimeMarker")');
     } catch (error) {
       verification.error = String(error && error.stack || error);
     } finally {

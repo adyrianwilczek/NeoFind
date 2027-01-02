@@ -79,6 +79,6 @@ describe('NeoSocial moderation source contracts', () => {
     assert.doesNotMatch(admin, /getDocs\(NS\.reels, true\)/);
 
     const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-    assert.match(index, /<script src="neo-social\.js\?v=0\.1\.83-security"><\/script>/);
+    assert.match(index, /<script src="neo-social\.js\?v=0\.1\.85-fail-closed"><\/script>/);
   });
 });

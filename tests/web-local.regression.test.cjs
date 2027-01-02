@@ -201,8 +201,8 @@ describe('web local regressions', () => {
 
     ok(index.includes('const adminEmails = ADMIN_EMAILS;'), 'Support must reuse the shared administrator list');
     const rules = read('firestore.rules');
-    const adminBlock = rules.match(/function isAdmin\(\) \{([\s\S]*?)\n    \}/);
-    ok(adminBlock, 'Firestore isAdmin block is missing');
+    const adminBlock = rules.match(/function hasAdminEmail\(\) \{([\s\S]*?)\n    \}/);
+    ok(adminBlock, 'Firestore hasAdminEmail block is missing');
     const ruleAdmins = [...adminBlock[1].matchAll(/"([^"]+@[^"]+)"/g)]
       .map(match => match[1].trim().toLowerCase());
     const expected = [...new Set(ruleAdmins)].sort().join('|');
@@ -553,11 +553,12 @@ describe('web local regressions', () => {
     ok(Date.now() - started < 1000, 'SW network fallback exceeded its bounded timeout');
   });
 
-  it('uses a server timestamp for normal chat messages accepted by Firestore rules', async () => {
+  it('preserves the server timestamp in the explicitly enabled chat control', async () => {
     const input = { value: '  Hello friend  ' };
     const serverTimestamp = { sentinel: 'server-time' };
     let written;
     const context = vm.createContext({
+      neoFindLegacyIdentityGuard: () => false,
       document: { getElementById: id => id === 'chatInput' ? input : null },
       currentChatFriend: 'friend@example.test',
       containsBadWord: () => false,
@@ -596,6 +597,112 @@ describe('web local regressions', () => {
     assert.equal(written.from, 'alice@example.test');
     assert.equal(written.date, serverTimestamp, 'chat date must be FieldValue.serverTimestamp(), not new Date()');
     assert.equal(input.value, '');
+  });
+
+  it('fails closed before chat SDK when the legacy guard is absent', async () => {
+    let calls = 0;
+    const context = vm.createContext({
+      db: { collection() { calls += 1; throw new Error('Firestore must not be called'); } }
+    });
+    vm.runInContext(section(index, 'async function sendChatMessage(){', 'async function uploadChatImage'), context);
+    await context.sendChatMessage();
+    assert.equal(calls, 0);
+  });
+
+  it('disables email changes without prompts, reauthentication or updateEmail', () => {
+    const source = section(index, 'window.changeEmailPrompt = function () {', '/* =========================\n   CHANGE PASSWORD');
+    ok(!source.includes('updateEmail'), 'active updateEmail path must be removed');
+    ok(index.includes('changeEmailButton.disabled = true'), 'email change button must be disabled');
+    let prompts = 0;
+    let alerts = 0;
+    const windowObject = {};
+    const context = vm.createContext({
+      window: windowObject,
+      prompt() { prompts += 1; },
+      alert() { alerts += 1; },
+      firebase: { auth: { EmailAuthProvider: { credential() { throw new Error('must not reauthenticate'); } } } }
+    });
+    vm.runInContext(source, context);
+    assert.equal(windowObject.changeEmailPrompt(), false);
+    assert.equal(prompts, 0);
+    assert.equal(alerts, 1);
+  });
+
+  it('blocks support before auth listeners without a client-email admin exemption', () => {
+    const support = section(index, 'function startSupportPage() {', 'auth.onAuthStateChanged');
+    ok(support.includes('neoFindLegacyIdentityGuard'), 'support must install the fail-closed guard');
+    ok(!support.includes('!isAdmin'), 'support must not exempt client-email administrators');
+  });
+
+  it('shows maintenance and signs out before any app Firestore access', async () => {
+    const makeElement = () => ({
+      children: [], style: {}, textContent: '',
+      replaceChildren() { this.children = []; },
+      appendChild(child) { this.children.push(child); },
+      append(...children) { this.children.push(...children); }
+    });
+    const loginScreen = makeElement();
+    const app = makeElement();
+    let callback;
+    let signOuts = 0;
+    let dbCalls = 0;
+    const context = vm.createContext({
+      document: {
+        getElementById(id) { return id === 'loginScreen' ? loginScreen : app; },
+        createElement() { return makeElement(); }
+      },
+      auth: {
+        onAuthStateChanged(fn) { callback = fn; },
+        async signOut() { signOuts += 1; }
+      },
+      db: { collection() { dbCalls += 1; throw new Error('Firestore must not be reached'); } }
+    });
+    const source = section(index, 'let neoFindIdentityMaintenanceVisible', '/* =========================\n   BAN SYSTEM');
+    vm.runInContext(source, context);
+    await callback({ email: 'user@example.test', emailVerified: true });
+    assert.equal(signOuts, 1);
+    assert.equal(dbCalls, 0);
+    assert.equal(app.style.display, 'none');
+    assert.equal(loginScreen.children.length, 1);
+    assert.equal(loginScreen.children[0].children[0].textContent, 'NeoFind is temporarily unavailable');
+  });
+
+  it('keeps suggestion payloads as text and does not execute inline handlers', () => {
+    const suggestionSource = section(index, '/* 🔍 SUGGESTIONS */', '/* ⚙️ SETTINGS */');
+    ok(!suggestionSource.includes('suggestionsBox.innerHTML = matches.map'), 'suggestions must not build inline onclick HTML');
+    const payload = "');window.__xss=1;//";
+    const makeElement = () => ({
+      children: [],
+      handlers: {},
+      textContent: '',
+      innerHTML: '',
+      value: '',
+      addEventListener(type, handler) { this.handlers[type] = handler; },
+      appendChild(child) { this.children.push(child); return child; },
+      replaceChildren() { this.children = []; this.innerHTML = ''; }
+    });
+    const search = makeElement();
+    const suggestions = makeElement();
+    search.value = payload;
+    const windowObject = {};
+    const context = vm.createContext({
+      window: windowObject,
+      document: {
+        getElementById(id) { return id === 'search' ? search : suggestions; },
+        createElement() { return makeElement(); }
+      },
+      data: { en: [{ title: payload, desc: '', link: '' }] },
+      currentLang: 'en',
+      isSafeResult: () => true
+    });
+    vm.runInContext(suggestionSource, context);
+    search.handlers.input.call(search);
+    assert.equal(suggestions.children.length, 1);
+    assert.equal(suggestions.children[0].textContent, payload);
+    assert.equal(typeof suggestions.children[0].handlers.click, 'function');
+    suggestions.children[0].handlers.click();
+    assert.equal(windowObject.__xss, undefined);
+    assert.equal(search.value, payload);
   });
 
   it('uses a server timestamp for problem reports accepted by Firestore rules', async () => {

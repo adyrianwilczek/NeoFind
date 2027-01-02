@@ -9,7 +9,7 @@ const { pathToFileURL } = require("node:url");
 const { getSearchProviderCatalog, buildSearchUrl } = require("./lib/search-providers");
 const { PersonalizationStore } = require("./lib/personalization-store");
 const recentSitesStore = require("./lib/recent-sites");
-const { clearWebsiteData } = require("./lib/browsing-data");
+const { clearWebsiteData, setFileDataClearingEnabled } = require("./lib/browsing-data");
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) app.quit();
 
@@ -134,13 +134,39 @@ function inspectHttpsCertificate(hostname, port = 443) {
 const HOME_URL = "https://neofind.pl/?app=1";
 const NEW_TAB_PAGE_URL = pathToFileURL(path.join(__dirname, "newtab.html")).href;
 const ANNOUNCEMENTS_PAGE_URL = NEW_TAB_PAGE_URL + "?view=announcements";
+const LOCAL_FILES_DISABLED_PAGE_URL = "data:text/html;charset=utf-8," + encodeURIComponent(
+  "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+  "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';style-src 'unsafe-inline'\">" +
+  "<title>Local files disabled</title><style>body{margin:0;background:#09111f;color:#eaf2ff;font:16px system-ui;display:grid;place-items:center;min-height:100vh}main{max-width:640px;margin:24px;padding:32px;border:1px solid #314765;border-radius:22px;background:#111e30}h1{font-size:26px}p{line-height:1.6;color:#b9c9dd}</style></head>" +
+  "<body><main><h1>Local files are temporarily disabled</h1>" +
+  "<p>NeoFind Browser cannot open arbitrary local files. Only its trusted internal pages are available.</p>" +
+  "<p lang=\"pl\">Lokalne pliki są tymczasowo wyłączone. NeoFind może otwierać wyłącznie zaufane strony wewnętrzne.</p>" +
+  "</main></body></html>"
+);
+function canonicalFileUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "file:" ? url.href : "";
+  } catch { return ""; }
+}
 function isNewTabPageUrl(value) {
-  try { return String(value || "").split(/[?#]/)[0] === NEW_TAB_PAGE_URL; }
-  catch { return false; }
+  return canonicalFileUrl(value) === NEW_TAB_PAGE_URL;
 }
 function isAnnouncementsPageUrl(value) {
-  try { return new URL(String(value || "")).href === ANNOUNCEMENTS_PAGE_URL; }
-  catch { return false; }
+  return canonicalFileUrl(value) === ANNOUNCEMENTS_PAGE_URL;
+}
+function isTrustedInternalFileUrl(value) {
+  return isNewTabPageUrl(value) || isAnnouncementsPageUrl(value);
+}
+function isArbitraryLocalFileUrl(value) {
+  const href = canonicalFileUrl(value);
+  return Boolean(href && !isTrustedInternalFileUrl(href));
+}
+function getInternalPageAlias(value) {
+  if (isAnnouncementsPageUrl(value)) return "about:announcements";
+  if (isNewTabPageUrl(value)) return "about:newtab";
+  return "";
 }
 let mainWindow;
 let browserContentHidden = false;
@@ -174,24 +200,27 @@ function syncBrowserLanguageFromStore() {
 let nextTabId = 1;
 let activeTabId = null;
 function isHttpUrl(value) { return typeof value === "string" && (value.startsWith("http://") || value.startsWith("https://")); }
-function isRestorableUrl(value) { return isHttpUrl(value) || (typeof value === "string" && value.startsWith("file://")) || value === "about:home" || value === "about:blank" || value === "about:newtab" || value === "about:announcements"; }
+function isRestorableUrl(value) {
+  return isHttpUrl(value) || isTrustedInternalFileUrl(value) || value === "about:home" || value === "about:blank" || value === "about:newtab" || value === "about:announcements";
+}
 function normalizeExternalFileArgument(value) {
   if (typeof value !== "string" || !value.trim()) return null;
   let input = value.trim();
   if (input.length >= 2 && input.startsWith('"') && input.endsWith('"')) input = input.slice(1, -1);
   if (!input || input.startsWith("-")) return null;
+  const internalAlias = getInternalPageAlias(input);
+  if (internalAlias) return canonicalFileUrl(input);
+  if (/^file:/i.test(input)) return LOCAL_FILES_DISABLED_PAGE_URL;
   try {
     const windowsPath = /^(?:[a-zA-Z]:[\\/]|\\\\)/.test(input);
-    if (/^file:/i.test(input)) {
-      const parsed = new URL(input);
-      if (parsed.protocol !== "file:") return null;
-      const localPath = require("node:url").fileURLToPath(parsed);
-      return fsSync.existsSync(localPath) && fsSync.statSync(localPath).isFile() ? pathToFileURL(localPath).href : null;
-    }
     if (!windowsPath && (isHttpUrl(input) || /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(input))) return null;
+    const explicitPath = windowsPath || path.isAbsolute(input) || /^\.{1,2}[\\/]/.test(input);
+    if (explicitPath) return LOCAL_FILES_DISABLED_PAGE_URL;
     const localPath = path.resolve(input);
-    return fsSync.existsSync(localPath) && fsSync.statSync(localPath).isFile() ? pathToFileURL(localPath).href : null;
-  } catch { return null; }
+    return fsSync.existsSync(localPath) && fsSync.statSync(localPath).isFile()
+      ? LOCAL_FILES_DISABLED_PAGE_URL
+      : null;
+  } catch { return LOCAL_FILES_DISABLED_PAGE_URL; }
 }
 function externalFileArguments(commandLine = process.argv, packaged = app.isPackaged) {
   if (!Array.isArray(commandLine)) return [];
@@ -956,9 +985,24 @@ function installPictureInPictureControls(wc) {
   })()`).catch(() => {});
 }
 
+function loadLocalFilesDisabledPage(tab, wc = tab.view.webContents) {
+  setInternalAnnouncements(tab, false);
+  tab.customNewTab = false;
+  tab.isHomeTab = false;
+  tab.homePage = false;
+  tab.pendingRiskUrl = null;
+  tab.pendingRiskPageUrl = null;
+  tab.errorUrl = null;
+  tab.title = "Local files disabled";
+  tab.url = LOCAL_FILES_DISABLED_PAGE_URL;
+  return wc.loadURL(LOCAL_FILES_DISABLED_PAGE_URL);
+}
 function loadAddressInTab(tab, address) {
-  const targetUrl = normalizeAddress(address);
+  const targetUrl = address === LOCAL_FILES_DISABLED_PAGE_URL ? address : normalizeAddress(address);
   setInternalAnnouncements(tab, targetUrl === "about:announcements");
+  if (targetUrl === LOCAL_FILES_DISABLED_PAGE_URL || isArbitraryLocalFileUrl(targetUrl)) {
+    return loadLocalFilesDisabledPage(tab);
+  }
   if (isPermanentlyBlockedSite(targetUrl)) {
     tab.pendingRiskUrl = targetUrl; tab.pendingRiskPageUrl = null; tab.errorUrl = null; tab.title = "Page blocked by NeoFind"; tab.url = targetUrl;
     return tab.view.webContents.loadURL(makePermanentBlockedPage(targetUrl));
@@ -966,6 +1010,9 @@ function loadAddressInTab(tab, address) {
   return loadAddressInTabAfterBlockCheck(tab, targetUrl);
 }
 function loadAddressInTabAfterBlockCheck(tab, targetUrl) {
+  if (targetUrl === LOCAL_FILES_DISABLED_PAGE_URL || isArbitraryLocalFileUrl(targetUrl)) {
+    return loadLocalFilesDisabledPage(tab);
+  }
   if (isHttpUrl(targetUrl)) {
     const reason = getRiskReason(targetUrl);
     if (reason) {
@@ -975,6 +1022,11 @@ function loadAddressInTabAfterBlockCheck(tab, targetUrl) {
     }
   }
   tab.pendingRiskUrl = null; tab.pendingRiskPageUrl = null; tab.errorUrl = null;
+  if (targetUrl === "about:newtab") {
+    tab.customNewTab = true;
+    tab.isHomeTab = true;
+    tab.homePage = false;
+  }
   if (tab.customNewTab && targetUrl === "about:newtab") {
     return tab.view.webContents.loadFile(path.join(__dirname, "newtab.html"));
   }
@@ -1141,6 +1193,9 @@ function normalizeHostPortAddress(value) {
 
 function normalizeAddress(input) {
   const value = String(input || "").trim();
+  const internalAlias = getInternalPageAlias(value);
+  if (internalAlias) return internalAlias;
+  if (value === LOCAL_FILES_DISABLED_PAGE_URL) return value;
   if (/^ulululu:\/\//i.test(value)) {
     try {
       const legacy = new URL(value);
@@ -1151,9 +1206,9 @@ function normalizeAddress(input) {
   if (/^about:newtab$/i.test(value)) return "about:newtab";
   if (!value || /^about:(blank|home)$/i.test(value)) return "about:blank";
   if (/^(profile|link)$/i.test(value)) return HOME_URL + "&p=profile";
-  if (/^file:/i.test(value)) { try { const url = new URL(value); if (url.protocol === "file:") return url.href; } catch {} }
-  if (/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(value) || /^\.\.?[\\/]/.test(value)) {
-    try { return pathToFileURL(path.resolve(value)).href; } catch {}
+  if (/^file:/i.test(value)) return LOCAL_FILES_DISABLED_PAGE_URL;
+  if (/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(value) || /^\.\.?[\\/]/.test(value) || path.isAbsolute(value)) {
+    return LOCAL_FILES_DISABLED_PAGE_URL;
   }
   const hostPortUrl = normalizeHostPortAddress(value);
   if (hostPortUrl) return hostPortUrl;
@@ -1161,7 +1216,7 @@ function normalizeAddress(input) {
     try {
       const url = new URL(value);
       if (url.protocol === "http:" || url.protocol === "https:") return url.href;
-      if (url.protocol === "file:") return url.href;
+      if (url.protocol === "file:") return LOCAL_FILES_DISABLED_PAGE_URL;
     } catch {}
     return buildSearchUrl(personalizationStore.getState().searchProvider, value);
   }
@@ -1231,7 +1286,192 @@ function requestSendToDevice(payload) {
   mainWindow.webContents.send("transfer:compose", payload);
 }
 
+const OAUTH_OPENER_ORIGINS = new Set([
+  "https://neofind.pl",
+  "https://www.neofind.pl",
+  "https://app.neofind.pl"
+]);
+const OAUTH_POPUP_ORIGINS = new Set([
+  "https://accounts.google.com",
+  "https://google.com",
+  "https://www.google.com",
+  "https://neofind-f8213.firebaseapp.com"
+]);
+const OAUTH_SECURE_WEB_PREFERENCES = Object.freeze({
+  nodeIntegration: false,
+  nodeIntegrationInSubFrames: false,
+  nodeIntegrationInWorker: false,
+  contextIsolation: true,
+  sandbox: true,
+  webSecurity: true,
+  allowRunningInsecureContent: false,
+  experimentalFeatures: false,
+  webviewTag: false,
+  safeDialogs: true
+});
+const oauthPopupChildren = new Map();
+const pendingOAuthPopups = new Map();
+
+function getCanonicalHttpsOrigin(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return "";
+    return url.origin;
+  } catch { return ""; }
+}
+function getOAuthOpenerOrigin(wc) {
+  try {
+    if (!wc || (typeof wc.isDestroyed === "function" && wc.isDestroyed())) return "";
+    const pageOrigin = getCanonicalHttpsOrigin(wc.getURL());
+    const frameOrigin = getCanonicalHttpsOrigin(wc.mainFrame && wc.mainFrame.url);
+    return pageOrigin && pageOrigin === frameOrigin && OAUTH_OPENER_ORIGINS.has(pageOrigin) ? pageOrigin : "";
+  } catch { return ""; }
+}
+function createOAuthPopupRecord(wc, rawUrl) {
+  const openerOrigin = getOAuthOpenerOrigin(wc);
+  const targetOrigin = getCanonicalHttpsOrigin(rawUrl);
+  if (!openerOrigin || !OAUTH_POPUP_ORIGINS.has(targetOrigin)) return null;
+  const tab = Array.from(tabs.values()).find(item => item.view && item.view.webContents === wc);
+  if (!tab) return null;
+  try {
+    return {
+      opener: wc,
+      openerOrigin,
+      tabId: tab.id,
+      isPrivate: tab.isPrivate === true,
+      targetUrl: new URL(rawUrl).href,
+      targetOrigin,
+      createdAt: Date.now(),
+      window: null,
+      child: null
+    };
+  } catch { return null; }
+}
+function isOAuthPopupRecordCurrent(record) {
+  if (!record) return false;
+  const tab = tabs.get(record.tabId);
+  if (!tab || (tab.isPrivate === true) !== record.isPrivate || !tab.view || tab.view.webContents !== record.opener) return false;
+  return getOAuthOpenerOrigin(record.opener) === record.openerOrigin;
+}
+function getOAuthPopupWebPreferences(record) {
+  return {
+    ...OAUTH_SECURE_WEB_PREFERENCES,
+    ...(record.isPrivate ? { partition: "neofind-private-" + record.tabId } : {})
+  };
+}
+function queueOAuthPopup(record) {
+  const now = Date.now();
+  const queue = (pendingOAuthPopups.get(record.opener) || [])
+    .filter(item => now - item.createdAt < 30000 && isOAuthPopupRecordCurrent(item));
+  queue.push(record);
+  pendingOAuthPopups.set(record.opener, queue.slice(-8));
+}
+function takeOAuthPopup(opener, details) {
+  const queue = pendingOAuthPopups.get(opener) || [];
+  const createdOrigin = getCanonicalHttpsOrigin(details && details.url);
+  const index = queue.findIndex(record => record.targetOrigin === createdOrigin);
+  if (index < 0) return null;
+  const [record] = queue.splice(index, 1);
+  if (queue.length) pendingOAuthPopups.set(opener, queue);
+  else pendingOAuthPopups.delete(opener);
+  return createdOrigin && OAUTH_POPUP_ORIGINS.has(createdOrigin) && isOAuthPopupRecordCurrent(record) ? record : null;
+}
+function destroyOAuthChildWindow(childWindow) {
+  const child = childWindow && childWindow.webContents;
+  if (child) {
+    oauthPopupChildren.delete(child);
+    try {
+      child.setWindowOpenHandler(() => ({ action: "deny" }));
+      child.on("will-navigate", event => event.preventDefault());
+      child.on("will-redirect", event => event.preventDefault());
+    } catch {}
+  }
+  try {
+    if (childWindow && typeof childWindow.destroy === "function" && !childWindow.isDestroyed()) childWindow.destroy();
+    else if (child && !child.isDestroyed()) child.close();
+  } catch {
+    try { if (child && !child.isDestroyed()) child.close(); } catch {}
+  }
+}
+function closeOAuthPopupChild(child) {
+  const record = oauthPopupChildren.get(child);
+  if (!record) return;
+  oauthPopupChildren.delete(child);
+  destroyOAuthChildWindow(record.window);
+}
+function closeOAuthChildrenForOpener(opener) {
+  pendingOAuthPopups.delete(opener);
+  for (const [child, record] of Array.from(oauthPopupChildren)) {
+    if (record.opener !== opener) continue;
+    oauthPopupChildren.delete(child);
+    destroyOAuthChildWindow(record.window);
+  }
+}
+function hasSecureOAuthOptions(details) {
+  const preferences = details && details.options && details.options.webPreferences || {};
+  return preferences.nodeIntegration !== true &&
+    preferences.nodeIntegrationInSubFrames !== true &&
+    preferences.nodeIntegrationInWorker !== true &&
+    preferences.contextIsolation !== false &&
+    preferences.sandbox !== false &&
+    preferences.webSecurity !== false &&
+    preferences.allowRunningInsecureContent !== true &&
+    preferences.experimentalFeatures !== true &&
+    preferences.webviewTag !== true &&
+    !preferences.preload;
+}
+function installOAuthChildGuards(record) {
+  const child = record.child;
+  child.setWindowOpenHandler(() => ({ action: "deny" }));
+  const guard = (event, rawUrl, isMainFrame) => {
+    const navigationUrl = typeof rawUrl === "string" ? rawUrl : event && event.url;
+    const mainFrame = isMainFrame === undefined ? event && event.isMainFrame : isMainFrame;
+    if (!isOAuthPopupRecordCurrent(record)) {
+      event.preventDefault();
+      closeOAuthPopupChild(child);
+      return;
+    }
+    // Firebase/Google use cross-origin HTTPS helper iframes. Keep the strict
+    // origin allowlist on the top-level popup, but block local files in every frame.
+    if (mainFrame === false) {
+      if (canonicalFileUrl(navigationUrl)) event.preventDefault();
+      return;
+    }
+    if (OAUTH_POPUP_ORIGINS.has(getCanonicalHttpsOrigin(navigationUrl))) return;
+    event.preventDefault();
+    closeOAuthPopupChild(child);
+  };
+  child.on("will-navigate", (event, url) => guard(event, url, event && event.isMainFrame));
+  child.on("will-redirect", (event, url) => guard(event, url, event && event.isMainFrame));
+  child.on("will-frame-navigate", event => guard(event, event.url, event.isMainFrame));
+  child.on("did-navigate", (_event, url) => {
+    if (!isOAuthPopupRecordCurrent(record) || !OAUTH_POPUP_ORIGINS.has(getCanonicalHttpsOrigin(url))) {
+      closeOAuthPopupChild(child);
+    }
+  });
+  const cleanup = () => {
+    if (oauthPopupChildren.get(child) === record) oauthPopupChildren.delete(child);
+  };
+  record.cleanup = cleanup;
+  child.once("destroyed", cleanup);
+  if (record.window && typeof record.window.once === "function") record.window.once("closed", cleanup);
+}
+function handleOAuthWindowCreated(opener, childWindow, details) {
+  const child = childWindow && childWindow.webContents;
+  const record = takeOAuthPopup(opener, details);
+  if (!child || !record || !isOAuthPopupRecordCurrent(record) || oauthPopupChildren.has(child) || !hasSecureOAuthOptions(details)) {
+    destroyOAuthChildWindow(childWindow);
+    return;
+  }
+  record.window = childWindow;
+  record.child = child;
+  oauthPopupChildren.set(child, record);
+  try { installOAuthChildGuards(record); }
+  catch { destroyOAuthChildWindow(childWindow); }
+}
+
 function openTab(address = HOME_URL, activate = true, options = {}) {
+  address = getInternalPageAlias(address) || address;
   const id = nextTabId++;
   const isPrivate = options.private === true;
   const view = new WebContentsView({
@@ -1360,43 +1600,39 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
   });
 
   wc.setWindowOpenHandler(({ url }) => {
-    // Firebase/Google sign-in relies on a real popup with its opener relationship.
-    // Only allow HTTPS auth popups opened by the official NeoFind website.
-    let openerHost = "";
-    let target;
-    try {
-      openerHost = new URL(wc.getURL()).hostname.toLowerCase();
-      target = new URL(url);
-    } catch {}
-    const trustedOpener = ["neofind.pl", "www.neofind.pl", "app.neofind.pl"].includes(openerHost);
-    const targetHost = target ? target.hostname.toLowerCase() : "";
-    const trustedAuthTarget = target && target.protocol === "https:" && (
-      targetHost === "accounts.google.com" ||
-      targetHost === "google.com" || targetHost.endsWith(".google.com") ||
-      targetHost === "neofind-f8213.firebaseapp.com" ||
-      targetHost.endsWith(".neofind-f8213.firebaseapp.com")
-    );
-    if (trustedOpener && trustedAuthTarget) {
+    // Keep Firebase/Google's opener relationship only for this explicit OAuth flow.
+    // No script runs in ordinary pages to clear window.opener globally.
+    const record = createOAuthPopupRecord(wc, url);
+    if (record) {
+      queueOAuthPopup(record);
       return {
         action: "allow",
+        outlivesOpener: false,
         overrideBrowserWindowOptions: {
           autoHideMenuBar: true,
-          webPreferences: {
-            nodeIntegration: false,
-            contextIsolation: true,
-            sandbox: true,
-            webSecurity: true
-          }
+          webPreferences: getOAuthPopupWebPreferences(record)
         }
       };
     }
     if (isHttpUrl(url)) openTab(url, true);
     return { action: "deny" };
   });
+  wc.on("did-create-window", (childWindow, details) => handleOAuthWindowCreated(wc, childWindow, details));
+  wc.once("destroyed", () => closeOAuthChildrenForOpener(wc));
   const handleRiskNavigation = (event, targetUrl, isMainFrame) => {
-    if (isMainFrame === false) return;
     const navigationUrl = typeof targetUrl === "string" ? targetUrl : event && event.url;
     if (typeof navigationUrl !== "string") return;
+    if (isArbitraryLocalFileUrl(navigationUrl)) {
+      event.preventDefault();
+      if (isMainFrame !== false) {
+        try {
+          const loading = loadLocalFilesDisabledPage(tab, wc);
+          if (loading && typeof loading.catch === "function") loading.catch(() => {});
+        } catch {}
+      }
+      return;
+    }
+    if (isMainFrame === false) return;
     syncAnnouncementsNavigation(tab, navigationUrl);
     if (!isHttpUrl(navigationUrl)) return;
     if (isPermanentlyBlockedSite(navigationUrl)) {
@@ -1433,8 +1669,21 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
     }
     handleRiskNavigation(event, navigationUrl, event && event.isMainFrame);
   });
+  wc.on("will-frame-navigate", (event) => {
+    if (event.isMainFrame === true) return;
+    if (isArbitraryLocalFileUrl(event.url)) event.preventDefault();
+  });
   wc.on("did-fail-load", (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame || errorCode === -3 || !validatedURL || (!isHttpUrl(validatedURL) && !validatedURL.startsWith("file://"))) return;
+    if (!isMainFrame || errorCode === -3 || !validatedURL) return;
+    if (isArbitraryLocalFileUrl(validatedURL)) {
+      tab.loading = false;
+      try {
+        const loading = loadLocalFilesDisabledPage(tab, wc);
+        if (loading && typeof loading.catch === "function") loading.catch(() => {});
+      } catch {}
+      return;
+    }
+    if (!isHttpUrl(validatedURL) && !canonicalFileUrl(validatedURL)) return;
     tab.loading = false;
     tab.errorUrl = validatedURL;
     tab.title = "NeoFind: page not found";
@@ -1477,6 +1726,14 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
     saveSessionSync();
   });
   wc.on("did-navigate", (_event, url) => {
+    if (isArbitraryLocalFileUrl(url)) {
+      tab.loading = false;
+      try {
+        const loading = loadLocalFilesDisabledPage(tab, wc);
+        if (loading && typeof loading.catch === "function") loading.catch(() => {});
+      } catch {}
+      return;
+    }
     syncAnnouncementsNavigation(tab, url);
     if (url.startsWith("data:text/html") && (tab.pendingRiskUrl || tab.errorUrl)) { sendState(); return; }
     tab.pendingRiskUrl = null; tab.pendingRiskPageUrl = null; tab.errorUrl = null;
@@ -1493,7 +1750,16 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
     sendState();
     saveSessionSync();
   });
-  wc.on("did-navigate-in-page", (_event, url) => {
+  wc.on("did-navigate-in-page", (_event, url, isMainFrame) => {
+    if (isMainFrame !== true) return;
+    if (isArbitraryLocalFileUrl(url)) {
+      tab.loading = false;
+      try {
+        const loading = loadLocalFilesDisabledPage(tab, wc);
+        if (loading && typeof loading.catch === "function") loading.catch(() => {});
+      } catch {}
+      return;
+    }
     syncAnnouncementsNavigation(tab, url);
     if (url.startsWith("data:text/html") && (tab.pendingRiskUrl || tab.errorUrl)) { sendState(); return; }
     tab.pendingRiskUrl = null; tab.pendingRiskPageUrl = null; tab.errorUrl = null;
@@ -1534,6 +1800,7 @@ function openTab(address = HOME_URL, activate = true, options = {}) {
 
 async function clearPrivateSession(privateSession) {
   if (!privateSession) return false;
+  setFileDataClearingEnabled(privateSession, true);
   try {
     if (typeof privateSession.closeAllConnections === "function") await privateSession.closeAllConnections();
   } catch (error) {
@@ -1545,7 +1812,7 @@ async function clearPrivateSession(privateSession) {
   } catch (error) {
     console.error("Could not clear private session with clearData:", error);
   }
-  // Fallback is scoped to this incognito partition, never defaultSession or file:// app preferences.
+  // Fallback is scoped to this incognito partition, never the regular defaultSession.
   let cleared = true;
   try {
     if (typeof privateSession.clearStorageData === "function") await privateSession.clearStorageData();
@@ -1606,6 +1873,7 @@ function closeTab(id, options = {}) {
       purgeBlockedAdRequestsForTab(tab.id);
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("adblock:state", getAdBlockStats());
     }
+    if (wc) closeOAuthChildrenForOpener(wc);
     try { if (wc && !wc.isDestroyed()) wc.close(); } catch {}
     const cleanup = tab.isPrivate ? trackPrivateSessionCleanup(tab.privateSession) : null;
 
@@ -1680,8 +1948,10 @@ function createWindow() {
     if (permission === "notifications" && getBlockedNotificationOrigins().includes(origin)) return false;
     const keys = permissionKeysForRequest(permission, details);
     const tab = Array.from(tabs.values()).find(item => item.view && item.view.webContents === webContents);
+    // Unknown contents (including unregistered children) never inherit site allows.
+    if (!tab) return false;
     // Private tabs never inherit a persistent allow and are asked again.
-    if (tab && tab.isPrivate) return false;
+    if (tab.isPrivate) return false;
     return keys.every(key => MANAGED_PERMISSION_KEYS.has(key) && getPermissionDecision(origin, key) === "allow");
   };
   permissionRequestHandler = (webContents, permission, callback, details) => {
@@ -1768,7 +2038,9 @@ function createWindow() {
   mainWindow.on("closed", () => {
     mainWindow = null;
     for (const tab of tabs.values()) {
-      try { if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close(); } catch {}
+      const wc = tab.view && tab.view.webContents;
+      if (wc) closeOAuthChildrenForOpener(wc);
+      try { if (wc && !wc.isDestroyed()) wc.close(); } catch {}
       if (tab.isPrivate) trackPrivateSessionCleanup(tab.privateSession);
     }
     tabs.clear();

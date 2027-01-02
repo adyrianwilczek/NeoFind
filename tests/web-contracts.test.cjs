@@ -40,7 +40,9 @@ describe('web backend availability contracts', () => {
     assert.equal(alerts.length, 0);
     assert.equal(features.guard('chatMedia'), true);
     assert.equal(alerts.length, 1);
-    assert.match(alerts[0], /Text chat is still available/);
+    assert.match(alerts[0], /Image and voice messages are temporarily unavailable/);
+    assert.equal(features.isDisabled('legacyIdentity'), true);
+    assert.match(features.message('legacyIdentity'), /account writes and administration/);
     assert.equal(features.guard('chatPresence', false), true);
     assert.equal(alerts.length, 1, 'silent guards must not alert');
   });

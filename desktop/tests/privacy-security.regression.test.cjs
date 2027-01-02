@@ -286,6 +286,29 @@ describe('history and private-session persistence', () => {
     assert.equal((mainSource.match(/if \(tab\.isPrivate\) return \{ ok: false, message: "Private-tab permissions/g) || []).length, 2);
   });
 
+  it('fails permission checks closed for unknown webContents even with a saved allow', () => {
+    const decisions = { 'https://a.example|camera': 'allow' };
+    const mainFrame = { url: 'https://a.example/form' };
+    const knownWc = { mainFrame, frames: [mainFrame], isDestroyed: () => false };
+    const unknownWc = { mainFrame, frames: [mainFrame], isDestroyed: () => false };
+    const tab = { id: 7, isPrivate: false, view: { webContents: knownWc } };
+    const context = evaluate(
+      section('function parsePermissionUrl', 'function readPermissionDecisions') +
+      section('const allowedPermissions', 'session.defaultSession.setPermissionCheckHandler'),
+      {
+        tabs: new Map([[7, tab]]),
+        MANAGED_PERMISSION_KEYS: new Set(['camera', 'microphone', 'geolocation', 'notifications']),
+        getPermissionDecision: (origin, key) => decisions[origin + '|' + key] || null,
+        getBlockedNotificationOrigins: () => []
+      },
+      'this.api = { permissionCheckHandler };'
+    );
+    const details = { requestingUrl: mainFrame.url, isMainFrame: true, mediaTypes: ['video'] };
+    assert.equal(context.api.permissionCheckHandler(knownWc, 'media', mainFrame.url, details), true);
+    assert.equal(context.api.permissionCheckHandler(unknownWc, 'media', mainFrame.url, details), false);
+    assert.equal(context.api.permissionCheckHandler(null, 'media', mainFrame.url, details), false);
+  });
+
   it('clears legacy permission decisions when resetting a site', async t => {
     const directory = tempDirectory(t);
     const origin = 'https://a.example';

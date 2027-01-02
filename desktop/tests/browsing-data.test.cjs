@@ -2,12 +2,16 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   getClearWebsiteDataOptions,
+  setFileDataClearingEnabled,
+  shouldClearFileData,
   clearWebsiteData
 } = require('../lib/browsing-data');
 
 describe('website data clearing', () => {
-  it('clears web data but excludes the file origin used by app preferences and omits downloads', () => {
-    const options = getClearWebsiteDataOptions();
+  it('clears regular web data but preserves app-owned file data and omits downloads', () => {
+    const regularSession = {};
+    const options = getClearWebsiteDataOptions(regularSession);
+    assert.equal(shouldClearFileData(regularSession), false);
     assert.deepEqual(options.excludeOrigins, ['file://']);
     assert.ok(options.dataTypes.includes('cookies'));
     assert.ok(options.dataTypes.includes('localStorage'));
@@ -25,5 +29,24 @@ describe('website data clearing', () => {
     await clearWebsiteData(session);
     assert.deepEqual(received, getClearWebsiteDataOptions());
     await assert.rejects(() => clearWebsiteData({}), /clearData/);
+  });
+
+  it('includes file:// only for an explicitly marked private session', async () => {
+    const regularSession = { async clearData(options) { this.regularOptions = options; } };
+    const privateSession = { async clearData(options) { this.privateOptions = options; } };
+    assert.equal(setFileDataClearingEnabled(privateSession, true), true);
+    assert.equal(shouldClearFileData(privateSession), true);
+    assert.equal(shouldClearFileData(regularSession), false);
+
+    await clearWebsiteData(privateSession);
+    await clearWebsiteData(regularSession);
+    assert.equal(Object.hasOwn(privateSession.privateOptions, 'excludeOrigins'), false);
+    assert.deepEqual(regularSession.regularOptions.excludeOrigins, ['file://']);
+    assert.equal(privateSession.privateOptions.dataTypes.includes('downloads'), false);
+    assert.equal(regularSession.regularOptions.dataTypes.includes('downloads'), false);
+
+    setFileDataClearingEnabled(privateSession, false);
+    assert.deepEqual(getClearWebsiteDataOptions(privateSession).excludeOrigins, ['file://']);
+    assert.equal(setFileDataClearingEnabled(null, true), false);
   });
 });

@@ -25,12 +25,23 @@ function auth(uid, email = `${uid}@example.test`, verified = true) {
   });
 }
 
+// Claims are deliberately explicit in attack regressions. Current rules must
+// deny legacy records even when a matching claim is present.
+function authWithLegacyClaim(uid, email, identityEmail = email) {
+  return testEnv.authenticatedContext(uid, {
+    email,
+    email_verified: true,
+    identity_version: 2,
+    identity_email: identityEmail
+  });
+}
+
 function firstAdminEmail() {
   const rules = fs.readFileSync(RULES_PATH, 'utf8');
-  const block = rules.match(/function isAdmin\(\) \{([\s\S]*?)\n    \}/);
-  assert.ok(block, 'isAdmin block must exist');
+  const block = rules.match(/function hasAdminEmail\(\) \{([\s\S]*?)\n    \}/);
+  assert.ok(block, 'hasAdminEmail block must exist');
   const email = block[1].match(/"([^"]+@[^"]+)"/);
-  assert.ok(email, 'isAdmin must have a control administrator');
+  assert.ok(email, 'hasAdminEmail must have a control administrator');
   return email[1];
 }
 
@@ -151,187 +162,60 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     await assertFails(bob.collection('users').doc('alice').get());
   });
 
-  it('keeps rating emails private to admins and validates rating creation', async () => {
+  it('denies legacy ratings for users and administrators during migration', async () => {
+    await seed(async db => { await db.collection('ratings').doc('rating1').set({ user: 'alice@example.test' }); });
     const alice = auth('alice', 'alice@example.test').firestore();
-    const bob = auth('bob', 'bob@example.test').firestore();
-    const rating = {
-      stars: 5,
-      text: 'Very good',
-      user: 'alice@example.test',
-      date: timestamp()
-    };
-
-    await assertSucceeds(alice.collection('ratings').doc('rating1').set(rating));
-    await assertFails(alice.collection('ratings').doc('rating2').set({
-      ...rating,
-      stars: '5'
-    }));
-    await assertFails(alice.collection('ratings').doc('rating3').set({
-      ...rating,
-      date: new Date()
-    }));
+    const admin = auth('admin', firstAdminEmail()).firestore();
+    const data = { stars: 5, text: 'Valid', user: 'alice@example.test', date: timestamp() };
+    await assertFails(alice.collection('ratings').doc('rating2').set(data));
     await assertFails(alice.collection('ratings').doc('rating1').get());
     await assertFails(alice.collection('ratings').get());
-    await assertFails(bob.collection('ratings').doc('rating1').get());
-    await assertFails(bob.collection('ratings').get());
-
-    const admin = auth('admin', firstAdminEmail()).firestore();
-    await assertSucceeds(admin.collection('ratings').doc('rating1').get());
-    await assertSucceeds(admin.collection('ratings').get());
+    await assertFails(admin.collection('ratings').doc('rating1').get());
+    await assertFails(admin.collection('ratings').doc('rating1').delete());
   });
 
-  it('requires a pending friend request and lets only its recipient accept it', async () => {
+  it('denies legacy friend requests for every UID and claim', async () => {
+    await seed(async db => { await db.collection('friendRequests').doc('relation').set({ from: 'alice@example.test', to: 'bob@example.test', status: 'accepted', date: timestamp() }); });
+    const contexts = [auth('alice', 'alice@example.test').firestore(), auth('bob', 'bob@example.test').firestore(), auth('admin', firstAdminEmail()).firestore(), authWithLegacyClaim('new', 'alice@example.test').firestore()];
+    for (const db of contexts) {
+      await assertFails(db.collection('friendRequests').doc('relation').get());
+      await assertFails(db.collection('friendRequests').get());
+      await assertFails(db.collection('friendRequests').doc('new').set({ from: 'alice@example.test', to: 'bob@example.test', status: 'pending', date: timestamp() }));
+      await assertFails(db.collection('friendRequests').doc('relation').update({ status: 'pending' }));
+      await assertFails(db.collection('friendRequests').doc('relation').delete());
+    }
+  });
+
+  it('denies social like writes and public reads but preserves owner direct get', async () => {
+    await seed(async db => {
+      await db.collection('socialPosts').doc('post1').set({ uid: 'author' });
+      await db.collection('socialLikes').doc('like1').set({ uid: 'alice', postId: 'post1', type: 'post' });
+    });
     const alice = auth('alice', 'alice@example.test').firestore();
     const bob = auth('bob', 'bob@example.test').firestore();
-    const charlie = auth('charlie', 'charlie@example.test').firestore();
-    const from = 'alice@example.test';
-    const to = 'bob@example.test';
-    const requestId = `${from}__${to}`;
-    const request = alice.collection('friendRequests').doc(requestId);
-
-    await assertFails(charlie.collection('friendRequests').doc('charlie@example.test__bob@example.test').set({
-      from: 'charlie@example.test',
-      to,
-      status: 'accepted',
-      date: timestamp()
-    }));
-    await assertSucceeds(request.set({
-      from,
-      to,
-      status: 'pending',
-      date: timestamp()
-    }));
-    await assertFails(request.update({ status: 'accepted' }));
-    await assertSucceeds(bob.collection('friendRequests').doc(requestId).update({
-      status: 'accepted'
-    }));
+    const admin = auth('admin', firstAdminEmail()).firestore();
+    await assertSucceeds(alice.collection('socialLikes').doc('like1').get());
+    await assertFails(bob.collection('socialLikes').doc('like1').get());
+    await assertFails(admin.collection('socialLikes').doc('like1').get());
+    await assertFails(alice.collection('socialLikes').get());
+    await assertFails(alice.collection('socialLikes').doc('like2').set({ uid: 'alice', postId: 'post1', type: 'post' }));
+    await assertFails(alice.collection('socialLikes').doc('like1').update({ type: 'reel' }));
+    await assertFails(alice.collection('socialLikes').doc('like1').delete());
+    await assertFails(alice.collection('socialPosts').doc('post1').update({ likes: 1 }));
   });
 
-  it('commits a like and its counter together, then reverses both', async () => {
+  it('denies likes and public content from banned authors even with a claim', async () => {
     await seed(async db => {
-      await db.collection('socialPosts').doc('post1').set({
-        uid: 'author',
-        likes: 0,
-        comments: 0,
-        moderationStatus: 'approved'
-      });
+      await db.collection('socialProfiles').doc('author').set({ uid: 'author', banned: true });
+      await db.collection('socialPosts').doc('approved').set({ uid: 'author', moderationStatus: 'approved' });
     });
-
-    const db = auth('alice', 'alice@example.test').firestore();
-    const post = db.collection('socialPosts').doc('post1');
-    const like = db.collection('socialLikes').doc('alice_post1');
-
-    await assertFails(post.update({ likes: 1 }));
-    await assertSucceeds(db.runTransaction(async transaction => {
-      const likeSnap = await transaction.get(like);
-      const postSnap = await transaction.get(post);
-      assert.equal(likeSnap.exists, false);
-      assert.equal(postSnap.exists, true);
-      transaction.set(like, {
-        uid: 'alice',
-        postId: 'post1',
-        type: 'post',
-        createdAt: timestamp()
-      });
-      transaction.update(post, { likes: increment(1) });
-    }));
-    assert.equal((await post.get()).data().likes, 1);
-
-    await assertSucceeds(db.runTransaction(async transaction => {
-      const likeSnap = await transaction.get(like);
-      const postSnap = await transaction.get(post);
-      assert.equal(likeSnap.exists, true);
-      assert.equal(postSnap.exists, true);
-      transaction.delete(like);
-      transaction.update(post, { likes: increment(-1) });
-    }));
-    assert.equal((await post.get()).data().likes, 0);
-  });
-
-  it('allows likes only on approved content from non-banned authors', async () => {
-    await seed(async db => {
-      for (const [id, moderationStatus, uid] of [
-        ['pending', 'pending', 'author'],
-        ['removed', 'removed', 'author'],
-        ['banned', 'approved', 'bannedAuthor'],
-        ['approved', 'approved', 'author']
-      ]) {
-        await db.collection('socialPosts').doc(id).set({
-          uid,
-          likes: 0,
-          comments: 0,
-          moderationStatus
-        });
-      }
-      await db.collection('socialProfiles').doc('bannedAuthor').set({
-        uid: 'bannedAuthor',
-        banned: true
-      });
-      for (const [id, moderationStatus, uid] of [
-        ['pending', 'pending', 'author'],
-        ['banned', 'approved', 'bannedAuthor'],
-        ['approved', 'approved', 'author']
-      ]) {
-        await db.collection('socialReels').doc(id).set({
-          uid,
-          likes: 0,
-          comments: 0,
-          moderationStatus
-        });
-      }
-      await db.collection('socialPosts').doc('legacyPending').set({
-        uid: 'author',
-        likes: 1,
-        comments: 0,
-        moderationStatus: 'pending'
-      });
-      await db.collection('socialLikes').doc('alice_legacyPending').set({
-        uid: 'alice',
-        postId: 'legacyPending',
-        type: 'post',
-        createdAt: timestamp()
-      });
-    });
-
-    const db = auth('alice', 'alice@example.test').firestore();
-    const like = postId => db.runTransaction(async transaction => {
-      const post = db.collection('socialPosts').doc(postId);
-      const likeRef = db.collection('socialLikes').doc(`alice_${postId}`);
-      transaction.set(likeRef, {
-        uid: 'alice',
-        postId,
-        type: 'post',
-        createdAt: timestamp()
-      });
-      transaction.update(post, { likes: increment(1) });
-    });
-
-    await assertFails(like('pending'));
-    await assertFails(like('removed'));
-    await assertFails(like('banned'));
-    await assertSucceeds(like('approved'));
-
-    const likeReel = reelId => db.runTransaction(async transaction => {
-      const reel = db.collection('socialReels').doc(reelId);
-      const likeRef = db.collection('socialLikes').doc(`alice_reel_${reelId}`);
-      transaction.set(likeRef, {
-        uid: 'alice',
-        reelId,
-        type: 'reel',
-        createdAt: timestamp()
-      });
-      transaction.update(reel, { likes: increment(1) });
-    });
-    await assertFails(likeReel('pending'));
-    await assertFails(likeReel('banned'));
-    await assertSucceeds(likeReel('approved'));
-
-    const legacyPost = db.collection('socialPosts').doc('legacyPending');
-    const legacyLike = db.collection('socialLikes').doc('alice_legacyPending');
-    await assertSucceeds(db.runTransaction(async transaction => {
-      transaction.delete(legacyLike);
-      transaction.update(legacyPost, { likes: increment(-1) });
-    }));
+    const alice = authWithLegacyClaim('alice', 'alice@example.test').firestore();
+    const author = auth('author', 'author@example.test').firestore();
+    const admin = auth('admin', firstAdminEmail()).firestore();
+    await assertFails(alice.collection('socialLikes').doc('like1').set({ uid: 'alice', postId: 'approved', type: 'post' }));
+    await assertFails(alice.collection('socialPosts').doc('approved').get());
+    await assertFails(admin.collection('socialPosts').doc('approved').get());
+    await assertSucceeds(author.collection('socialPosts').doc('approved').get());
   });
 
   it('does not let a user change moderation or verification fields', async () => {
@@ -361,119 +245,49 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     }));
   });
 
-  it('commits follow and both counters together, then reverses them on unfollow', async () => {
+  it('denies social follows and profile counter writes for legacy and admin clients', async () => {
     await seed(async db => {
-      await seedSocialProfile(db, 'alice');
-      await seedSocialProfile(db, 'bob');
+      await seedSocialProfile(db, 'alice'); await seedSocialProfile(db, 'bob');
+      await db.collection('socialFollows').doc('alice_bob').set({ uid: 'alice', followerUid: 'alice', followingUid: 'bob' });
     });
-
-    const db = auth('alice', 'alice@example.test').firestore();
-    const follow = db.collection('socialFollows').doc('alice_bob');
-    const own = db.collection('socialProfiles').doc('alice');
-    const target = db.collection('socialProfiles').doc('bob');
-
-    await assertFails(own.update({ following: 1, lastFollowId: 'alice_bob' }));
-    await assertFails(follow.set({
-      uid: 'alice',
-      followerUid: 'alice',
-      followingUid: 'bob',
-      createdAt: timestamp()
-    }));
-
-    await assertSucceeds(db.runTransaction(async transaction => {
-      const existing = await transaction.get(follow);
-      const ownSnap = await transaction.get(own);
-      const targetSnap = await transaction.get(target);
-      assert.equal(existing.exists, false);
-      assert.equal(ownSnap.exists, true);
-      assert.equal(targetSnap.exists, true);
-
-      transaction.set(follow, {
-        uid: 'alice',
-        followerUid: 'alice',
-        followingUid: 'bob',
-        createdAt: timestamp()
-      });
-      transaction.update(own, { following: increment(1), lastFollowId: 'alice_bob' });
-      transaction.update(target, { followers: increment(1) });
-    }));
-
-    assert.equal((await own.get()).data().following, 1);
-    assert.equal((await target.get()).data().followers, 1);
-
-    await assertSucceeds(db.runTransaction(async transaction => {
-      const existing = await transaction.get(follow);
-      const ownSnap = await transaction.get(own);
-      const targetSnap = await transaction.get(target);
-      assert.equal(existing.exists, true);
-      assert.equal(ownSnap.exists, true);
-      assert.equal(targetSnap.exists, true);
-
-      transaction.delete(follow);
-      transaction.update(own, { following: increment(-1), lastFollowId: 'alice_bob' });
-      transaction.update(target, { followers: increment(-1) });
-    }));
-
-    assert.equal((await own.get()).data().following, 0);
-    assert.equal((await target.get()).data().followers, 0);
-    assert.equal((await follow.get()).exists, false);
+    const alice = auth('alice', 'alice@example.test').firestore();
+    const admin = auth('admin', firstAdminEmail()).firestore();
+    const claimed = authWithLegacyClaim('alice', 'alice@example.test').firestore();
+    await assertSucceeds(alice.collection('socialProfiles').doc('alice').get());
+    await assertSucceeds(alice.collection('socialFollows').doc('alice_bob').get());
+    for (const db of [alice, admin, claimed]) {
+      await assertFails(db.collection('socialProfiles').doc('bob').get());
+      await assertFails(db.collection('socialFollows').doc('alice_bob').delete());
+      await assertFails(db.collection('socialFollows').doc('alice_bob2').set({ uid: 'alice', followerUid: 'alice', followingUid: 'bob' }));
+      await assertFails(db.collection('socialProfiles').doc('alice').update({ following: 2 }));
+      await assertFails(db.collection('socialFollows').get());
+    }
   });
 
-  it('commits a comment and its counter together, then reverses them on delete', async () => {
+  it('denies social comment writes and preserves only owner direct reads', async () => {
     await seed(async db => {
-      await seedSocialProfile(db, 'alice');
-      await db.collection('socialPosts').doc('post1').set(socialPostData('author', 'approved'));
+      await db.collection('socialPosts').doc('post1').set({ uid: 'author' });
+      await db.collection('socialComments').doc('comment1').set({ uid: 'alice', targetId: 'post1', type: 'post', text: 'Old' });
     });
-
-    const db = auth('alice', 'alice@example.test').firestore();
+    const alice = auth('alice', 'alice@example.test').firestore();
     const bob = auth('bob', 'bob@example.test').firestore();
-    const post = db.collection('socialPosts').doc('post1');
-    const comment = db.collection('socialComments').doc();
-
-    await assertFails(post.update({ comments: 1, lastCommentId: 'missing' }));
-    await assertSucceeds(db.runTransaction(async transaction => {
-      const postSnap = await transaction.get(post);
-      assert.equal(postSnap.exists, true);
-      transaction.set(comment, {
-        uid: 'alice',
-        username: 'alice',
-        handle: 'alice',
-        avatar: '',
-        verified: false,
-        type: 'post',
-        targetId: 'post1',
-        text: 'Hello',
-        createdAt: timestamp()
-      });
-      transaction.update(post, { comments: increment(1), lastCommentId: comment.id });
-    }));
-
-    assert.equal((await post.get()).data().comments, 1);
-    assert.equal((await post.get()).data().lastCommentId, comment.id);
-    await assertFails(bob.collection('socialComments').doc(comment.id).delete());
-
-    await assertSucceeds(db.runTransaction(async transaction => {
-      const commentSnap = await transaction.get(comment);
-      const postSnap = await transaction.get(post);
-      assert.equal(commentSnap.exists, true);
-      assert.equal(postSnap.exists, true);
-      transaction.delete(comment);
-      transaction.update(post, { comments: increment(-1), lastCommentId: comment.id });
-    }));
-
-    assert.equal((await post.get()).data().comments, 0);
-    await assertFails(comment.get());
-    await seed(async db => {
-      assert.equal((await db.collection('socialComments').doc(comment.id).get()).exists, false);
-    });
+    await assertSucceeds(alice.collection('socialComments').doc('comment1').get());
+    await assertFails(bob.collection('socialComments').doc('comment1').get());
+    await assertFails(alice.collection('socialComments').get());
+    await assertFails(alice.collection('socialComments').doc('comment2').set({ uid: 'alice', targetId: 'post1', type: 'post', text: 'New' }));
+    await assertFails(alice.collection('socialComments').doc('comment1').update({ text: 'Edited' }));
+    await assertFails(alice.collection('socialComments').doc('comment1').delete());
+    await assertFails(alice.collection('socialPosts').doc('post1').update({ comments: 1 }));
   });
 
-  it('allows an author to create a post with pending moderation', async () => {
-    await seed(async db => seedSocialProfile(db, 'alice'));
-    const db = auth('alice', 'alice@example.test').firestore();
-    await assertSucceeds(db.collection('socialPosts').doc('pending1').set(
-      socialPostData('alice', 'pending')
-    ));
+  it('denies new social posts for users, administrators and matching claims', async () => {
+    await seed(async db => { await seedSocialProfile(db, 'alice'); await db.collection('socialPosts').doc('own').set(socialPostData('alice', 'pending')); });
+    const contexts = [auth('alice', 'alice@example.test').firestore(), auth('admin', firstAdminEmail()).firestore(), authWithLegacyClaim('alice', 'alice@example.test').firestore()];
+    for (const db of contexts) {
+      await assertFails(db.collection('socialPosts').doc('new').set(socialPostData('alice', 'pending')));
+      await assertFails(db.collection('socialPosts').doc('new').set(socialPostData('alice', 'approved')));
+    }
+    await assertSucceeds(contexts[0].collection('socialPosts').doc('own').get());
   });
 
   it('rejects a new post without moderation status', async () => {
@@ -500,78 +314,68 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     ));
   });
 
-  it('limits direct post reads to approved content except the author own pending post', async () => {
+  it('limits post direct reads to the UID owner and denies public reads', async () => {
     await seed(async db => {
-      await db.collection('socialPosts').doc('pending1').set(socialPostData('alice', 'pending'));
-      await db.collection('socialPosts').doc('removed1').set(socialPostData('author', 'removed'));
-      await db.collection('socialPosts').doc('approved1').set(socialPostData('author', 'approved'));
+      await db.collection('socialPosts').doc('pending').set(socialPostData('alice', 'pending'));
+      await db.collection('socialPosts').doc('approved').set(socialPostData('author', 'approved'));
     });
-
     const alice = auth('alice', 'alice@example.test').firestore();
     const bob = auth('bob', 'bob@example.test').firestore();
-    await assertSucceeds(alice.collection('socialPosts').doc('pending1').get());
-    await assertSucceeds(bob.collection('socialPosts').doc('approved1').get());
-    await assertFails(bob.collection('socialPosts').doc('pending1').get());
-    await assertFails(bob.collection('socialPosts').doc('removed1').get());
+    const anonymous = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(alice.collection('socialPosts').doc('pending').get());
+    await assertFails(bob.collection('socialPosts').doc('approved').get());
+    await assertFails(bob.collection('socialPosts').doc('pending').get());
+    await assertFails(anonymous.collection('socialPosts').doc('approved').get());
   });
 
-  it('requires an approved filter on public post lists', async () => {
+  it('denies public post lists even with an approved filter', async () => {
     await seed(async db => {
       await db.collection('socialPosts').doc('pending1').set(socialPostData('author', 'pending'));
       await db.collection('socialPosts').doc('approved1').set(socialPostData('author', 'approved'));
     });
 
     const db = auth('bob', 'bob@example.test').firestore();
-    await assertSucceeds(db.collection('socialPosts')
+    await assertFails(db.collection('socialPosts')
       .where('moderationStatus', '==', 'approved').get());
     await assertFails(db.collection('socialPosts').get());
   });
 
-  it('limits direct reel reads to approved content except the author own pending reel', async () => {
+  it('limits reel direct reads to the UID owner and denies public reads', async () => {
     await seed(async db => {
-      await db.collection('socialReels').doc('pending1').set(socialReelData('alice', 'pending'));
-      await db.collection('socialReels').doc('removed1').set(socialReelData('author', 'removed'));
-      await db.collection('socialReels').doc('approved1').set(socialReelData('author', 'approved'));
+      await db.collection('socialReels').doc('pending').set(socialReelData('alice', 'pending'));
+      await db.collection('socialReels').doc('approved').set(socialReelData('author', 'approved'));
     });
-
     const alice = auth('alice', 'alice@example.test').firestore();
     const bob = auth('bob', 'bob@example.test').firestore();
-    await assertSucceeds(alice.collection('socialReels').doc('pending1').get());
-    await assertSucceeds(bob.collection('socialReels').doc('approved1').get());
-    await assertFails(bob.collection('socialReels').doc('pending1').get());
-    await assertFails(bob.collection('socialReels').doc('removed1').get());
+    const anonymous = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(alice.collection('socialReels').doc('pending').get());
+    await assertFails(bob.collection('socialReels').doc('approved').get());
+    await assertFails(anonymous.collection('socialReels').doc('approved').get());
   });
 
-  it('requires an approved filter on public reel lists', async () => {
+  it('denies public reel lists even with an approved filter', async () => {
     await seed(async db => {
       await db.collection('socialReels').doc('pending1').set(socialReelData('author', 'pending'));
       await db.collection('socialReels').doc('approved1').set(socialReelData('author', 'approved'));
     });
 
     const db = auth('bob', 'bob@example.test').firestore();
-    await assertSucceeds(db.collection('socialReels')
+    await assertFails(db.collection('socialReels')
       .where('moderationStatus', '==', 'approved').get());
     await assertFails(db.collection('socialReels').get());
   });
 
-  it('allows an author own status list and requires approved filter for other viewers', async () => {
+  it('denies every social list while preserving owner direct get', async () => {
     await seed(async db => {
-      await db.collection('socialPosts').doc('alice-pending').set(socialPostData('alice', 'pending'));
-      await db.collection('socialPosts').doc('alice-approved').set(socialPostData('alice', 'approved'));
-      await db.collection('socialPosts').doc('bob-pending').set(socialPostData('bob', 'pending'));
+      await db.collection('socialPosts').doc('alice-post').set(socialPostData('alice', 'pending'));
+      await db.collection('socialPosts').doc('bob-post').set(socialPostData('bob', 'approved'));
     });
-
     const alice = auth('alice', 'alice@example.test').firestore();
     const bob = auth('bob', 'bob@example.test').firestore();
-    const ownSnapshot = await assertSucceeds(alice.collection('socialPosts')
-      .where('uid', '==', 'alice').get());
-    assert.equal(ownSnapshot.size, 2);
-
-    const publicSnapshot = await assertSucceeds(bob.collection('socialPosts')
-      .where('uid', '==', 'alice')
-      .where('moderationStatus', '==', 'approved').get());
-    assert.equal(publicSnapshot.size, 1);
-    await assertFails(bob.collection('socialPosts').where('uid', '==', 'alice').get());
+    await assertSucceeds(alice.collection('socialPosts').doc('alice-post').get());
+    await assertFails(alice.collection('socialPosts').where('uid', '==', 'alice').get());
+    await assertFails(bob.collection('socialPosts').doc('alice-post').get());
+    await assertFails(bob.collection('socialPosts').get());
   });
 
   it('hides legacy posts and reels without status from other users', async () => {
@@ -588,18 +392,15 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     await assertFails(bob.collection('socialReels').doc('legacy-reel').get());
   });
 
-  it('allows anonymous approved reads but not pending reads or unfiltered lists', async () => {
-    await seed(async db => {
-      await db.collection('socialPosts').doc('pending1').set(socialPostData('author', 'pending'));
-      await db.collection('socialPosts').doc('approved1').set(socialPostData('author', 'approved'));
-    });
-
-    const db = testEnv.unauthenticatedContext().firestore();
-    await assertSucceeds(db.collection('socialPosts').doc('approved1').get());
-    await assertSucceeds(db.collection('socialPosts')
-      .where('moderationStatus', '==', 'approved').get());
-    await assertFails(db.collection('socialPosts').doc('pending1').get());
-    await assertFails(db.collection('socialPosts').get());
+  it('denies anonymous social direct reads and lists during public projection migration', async () => {
+    await seed(async db => { await db.collection('socialPosts').doc('approved').set(socialPostData('author', 'approved')); });
+    const anonymous = testEnv.unauthenticatedContext().firestore();
+    const author = auth('author', 'author@example.test').firestore();
+    const other = auth('other', 'other@example.test').firestore();
+    await assertFails(anonymous.collection('socialPosts').doc('approved').get());
+    await assertFails(anonymous.collection('socialPosts').get());
+    await assertFails(other.collection('socialPosts').doc('approved').get());
+    await assertSucceeds(author.collection('socialPosts').doc('approved').get());
   });
 
   it('allows an owner to read an XP event and rejects another user', async () => {
@@ -709,53 +510,17 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     }));
   });
 
-  it('validates editable social profile fields while allowing legacy missing fields', async () => {
-    await seed(async db => {
-      await seedSocialProfile(db, 'alice');
-      await db.collection('socialProfiles').doc('legacy').set({ uid: 'legacy' });
-    });
-    const db = auth('alice', 'alice@example.test').firestore();
-    const profile = db.collection('socialProfiles').doc('alice');
-
-    await assertFails(profile.update({ username: 'x'.repeat(41) }));
-    await assertFails(profile.update({ handle: 'bad-handle' }));
-    await assertFails(profile.update({ bio: 'x'.repeat(161) }));
-    await assertSucceeds(profile.update({
-      username: 'New Name',
-      bio: 'Hello'
-    }));
-    await assertFails(profile.update({ handle: 'new_handle' }));
-
-    const legacy = auth('legacy', 'legacy@example.test').firestore()
-      .collection('socialProfiles').doc('legacy');
-    await assertSucceeds(legacy.update({ bio: 'Legacy profile' }));
-    await assertFails(legacy.update({ handle: 'legacy_handle' }));
-
-    const newcomer = auth('newcomer', 'newcomer@example.test').firestore();
-    await assertSucceeds(newcomer.collection('socialProfiles').doc('newcomer').set({
-      uid: 'newcomer',
-      username: 'Newcomer',
-      followers: 0,
-      following: 0,
-      verified: false,
-      warnings: 0,
-      banned: false
-    }));
-    const other = auth('other', 'other@example.test').firestore();
-    await assertFails(other.collection('socialProfiles').doc('other').set({
-      uid: 'other',
-      handle: 'duplicate',
-      followers: 0,
-      following: 0,
-      verified: false,
-      warnings: 0,
-      banned: false
-    }));
-
-    const admin = auth('admin', firstAdminEmail()).firestore();
-    await assertSucceeds(admin.collection('socialProfiles').doc('alice').update({
-      handle: 'migrated_handle'
-    }));
+  it('denies social profile writes and non-owner profile reads', async () => {
+    await seed(async db => seedSocialProfile(db, 'alice'));
+    const alice = auth('alice', 'alice@example.test').firestore();
+    const bob = auth('bob', 'bob@example.test').firestore();
+    await assertSucceeds(alice.collection('socialProfiles').doc('alice').get());
+    await assertFails(bob.collection('socialProfiles').doc('alice').get());
+    await assertFails(alice.collection('socialProfiles').get());
+    await assertFails(alice.collection('socialProfiles').doc('alice').update({ bio: 'Edited' }));
+    await assertFails(alice.collection('socialProfiles').doc('alice').update({ username: 'Forged' }));
+    await assertFails(alice.collection('socialProfiles').doc('alice').update({ avatar: 'https://example.test/a.png' }));
+    await assertFails(bob.collection('socialProfiles').doc('bob').set({ uid: 'bob' }));
   });
 
   it('keeps NeoAI memory private to its owner and validates its shape', async () => {
@@ -857,172 +622,75 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     await assertSucceeds(chat.delete());
   });
 
-  it('returns author edits to pending moderation instead of allowing self-approval', async () => {
+  it('denies author edits, moderation changes and deletes during social migration', async () => {
     await seed(async db => {
-      await seedSocialProfile(db, 'alice');
       await db.collection('socialPosts').doc('post1').set(socialPostData('alice', 'approved'));
       await db.collection('socialReels').doc('reel1').set(socialReelData('alice', 'approved'));
     });
-    const db = auth('alice', 'alice@example.test').firestore();
-    const post = db.collection('socialPosts').doc('post1');
-    const reel = db.collection('socialReels').doc('reel1');
-
-    await assertFails(post.update({ text: 'Edited but still approved' }));
-    await assertSucceeds(post.update({ text: 'Edited', moderationStatus: 'pending' }));
-    assert.equal((await post.get()).data().moderationStatus, 'pending');
-    await assertFails(post.update({ moderationStatus: 'approved' }));
-
-    await assertFails(reel.update({ caption: 'Edited but still approved' }));
-    await assertSucceeds(reel.update({ caption: 'Edited', moderationStatus: 'pending' }));
-    assert.equal((await reel.get()).data().moderationStatus, 'pending');
-    await assertFails(reel.update({ moderationStatus: 'approved' }));
+    const alice = auth('alice', 'alice@example.test').firestore();
+    const admin = auth('admin', firstAdminEmail()).firestore();
+    await assertSucceeds(alice.collection('socialPosts').doc('post1').get());
+    await assertSucceeds(alice.collection('socialReels').doc('reel1').get());
+    for (const db of [alice, admin]) {
+      await assertFails(db.collection('socialPosts').doc('post1').update({ text: 'Edited', moderationStatus: 'pending' }));
+      await assertFails(db.collection('socialReels').doc('reel1').update({ caption: 'Edited', moderationStatus: 'pending' }));
+      await assertFails(db.collection('socialPosts').doc('post1').delete());
+      await assertFails(db.collection('socialReels').doc('reel1').delete());
+    }
   });
 
-  it('allows comments only on approved targets and enforces the same rule on reads and lists', async () => {
+  it('denies public comment reads and lists but preserves owner direct get', async () => {
     await seed(async db => {
       await db.collection('socialPosts').doc('approved').set(socialPostData('author', 'approved'));
-      await db.collection('socialPosts').doc('pending').set(socialPostData('author', 'pending'));
-      for (const targetId of ['approved', 'pending']) {
-        await db.collection('socialComments').doc(`comment-${targetId}`).set({
-          uid: 'commenter',
-          username: 'commenter',
-          handle: 'commenter',
-          avatar: '',
-          verified: false,
-          type: 'post',
-          targetId,
-          text: 'Hello',
-          createdAt: timestamp()
-        });
-      }
+      await db.collection('socialComments').doc('comment1').set({ uid: 'commenter', targetId: 'approved', type: 'post', text: 'Hello' });
     });
-    const anonymous = testEnv.unauthenticatedContext().firestore();
     const commenter = auth('commenter', 'commenter@example.test').firestore();
-
-    await assertSucceeds(anonymous.collection('socialComments').doc('comment-approved').get());
-    await assertFails(anonymous.collection('socialComments').doc('comment-pending').get());
-    await assertSucceeds(commenter.collection('socialComments').doc('comment-pending').get());
-    await assertSucceeds(anonymous.collection('socialComments')
-      .where('type', '==', 'post')
-      .where('targetId', '==', 'approved').get());
-    await assertFails(anonymous.collection('socialComments')
-      .where('type', '==', 'post')
-      .where('targetId', '==', 'pending').get());
-
-    const alice = auth('alice', 'alice@example.test').firestore();
-    await seed(async db => seedSocialProfile(db, 'alice'));
-    const comment = alice.collection('socialComments').doc('new-pending-comment');
-    await assertFails(alice.runTransaction(async transaction => {
-      transaction.set(comment, {
-        uid: 'alice',
-        username: 'alice',
-        handle: 'alice',
-        avatar: '',
-        verified: false,
-        type: 'post',
-        targetId: 'pending',
-        text: 'Not allowed',
-        createdAt: timestamp()
-      });
-      transaction.update(alice.collection('socialPosts').doc('pending'), {
-        comments: increment(1),
-        lastCommentId: comment.id
-      });
-    }));
-  });
-
-  it('hides approved content from banned authors while preserving author access', async () => {
-    await seed(async db => {
-      await db.collection('users').doc('author').set({ email: 'author@example.test' });
-      await db.collection('bannedUsers').doc('author@example.test').set({ reason: 'Test ban' });
-      await db.collection('socialProfiles').doc('social').set({ uid: 'social', banned: true });
-      await db.collection('socialPosts').doc('banned-email').set(socialPostData('author', 'approved'));
-      await db.collection('socialPosts').doc('banned-social').set(socialPostData('social', 'approved'));
-      await db.collection('socialPosts').doc('visible').set(socialPostData('visible', 'approved'));
-    });
     const anonymous = testEnv.unauthenticatedContext().firestore();
-    const author = auth('author', 'author@example.test').firestore();
-
-    await assertSucceeds(anonymous.collection('socialPosts').doc('visible').get());
-    await assertFails(anonymous.collection('socialPosts').doc('banned-email').get());
-    await assertFails(anonymous.collection('socialPosts').doc('banned-social').get());
-    await assertSucceeds(author.collection('socialPosts').doc('banned-email').get());
+    const other = auth('other', 'other@example.test').firestore();
+    await assertSucceeds(commenter.collection('socialComments').doc('comment1').get());
+    await assertFails(anonymous.collection('socialComments').doc('comment1').get());
+    await assertFails(other.collection('socialComments').doc('comment1').get());
+    await assertFails(commenter.collection('socialComments').get());
+    await assertFails(commenter.collection('socialComments').doc('comment2').set({ uid: 'commenter', targetId: 'approved', type: 'post', text: 'New' }));
   });
 
-  it('validates reports, security alerts and phishing training events', async () => {
-    const alice = auth('alice', 'alice@example.test').firestore();
-    const bob = auth('bob', 'bob@example.test').firestore();
-
-    await assertSucceeds(alice.collection('reports').doc('report1').set({
-      text: 'Valid report',
-      user: 'alice@example.test',
-      date: timestamp()
-    }));
-    await assertFails(alice.collection('reports').doc('report2').set({
-      text: 'Spoofed report',
-      user: 'bob@example.test',
-      date: timestamp()
-    }));
-    await assertFails(alice.collection('reports').doc('report3').set({
-      text: 'Client clock',
-      user: 'alice@example.test',
-      date: new Date()
-    }));
-
-    await assertSucceeds(alice.collection('alerts').doc('alert1').set({
-      email: 'alice@example.test',
-      type: 'TEST_EVENT',
-      description: 'Valid alert',
-      timestamp: timestamp()
-    }));
-    await assertFails(alice.collection('alerts').doc('alert2').set({
-      email: 'bob@example.test',
-      type: 'TEST_EVENT',
-      description: 'Spoofed alert',
-      timestamp: timestamp()
-    }));
-
-    await assertSucceeds(alice.collection('phishingTrainingEvents').doc('training1').set({
-      event: 'training_link_opened',
-      email: 'alice@example.test',
-      createdAt: timestamp(),
-      page: 'phishing'
-    }));
-    await assertFails(alice.collection('phishingTrainingEvents').doc('training2').set({
-      event: 'training_link_opened',
-      email: 'bob@example.test',
-      createdAt: timestamp(),
-      page: 'phishing'
-    }));
-    await assertFails(bob.collection('phishingTrainingEvents').doc('training1').get());
-  });
-
-  it('disables client-side Tic Tac Toe creation and moves', async () => {
-    const alice = auth('alice', 'alice@example.test').firestore();
-    const bob = auth('bob', 'bob@example.test').firestore();
-    await assertFails(alice.collection('ticTacToeInvites').doc('invite1').set({
-      from: 'alice@example.test',
-      to: 'bob@example.test',
-      status: 'pending',
-      board: Array(9).fill(''),
-      turn: 'X'
-    }));
-
+  it('keeps banned author content private except for the owners direct UID read', async () => {
     await seed(async db => {
-      await db.collection('ticTacToeInvites').doc('invite1').set({
-        from: 'alice@example.test',
-        to: 'bob@example.test',
-        status: 'accepted',
-        board: Array(9).fill(''),
-        turn: 'X'
-      });
+      await db.collection('socialProfiles').doc('author').set({ uid: 'author', banned: true });
+      await db.collection('socialPosts').doc('post1').set(socialPostData('author', 'approved'));
     });
-    await assertFails(alice.collection('ticTacToeInvites').doc('invite1').update({
-      board: ['X', '', '', '', '', '', '', '', ''],
-      turn: 'O',
-      winner: 'X'
-    }));
-    await assertSucceeds(bob.collection('ticTacToeInvites').doc('invite1').get());
+    const author = auth('author', 'author@example.test').firestore();
+    const other = auth('other', 'other@example.test').firestore();
+    const anonymous = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(author.collection('socialPosts').doc('post1').get());
+    await assertFails(other.collection('socialPosts').doc('post1').get());
+    await assertFails(anonymous.collection('socialPosts').doc('post1').get());
+    await assertFails(author.collection('socialPosts').doc('post1').update({ text: 'Edited' }));
+    await assertFails(author.collection('socialPosts').doc('post1').delete());
+  });
+
+  it('denies legacy reports, alerts and phishing events for every client', async () => {
+    const alice = auth('alice', 'alice@example.test').firestore();
+    const admin = auth('admin', firstAdminEmail()).firestore();
+    await assertFails(alice.collection('reports').doc('report1').set({ text: 'Report', user: 'alice@example.test', date: timestamp() }));
+    await assertFails(alice.collection('reports').doc('report1').get());
+    await assertFails(admin.collection('reports').doc('report1').delete());
+    await assertFails(alice.collection('alerts').doc('alert1').set({ email: 'alice@example.test', type: 'security', description: 'Alert', timestamp: timestamp() }));
+    await assertFails(admin.collection('alerts').doc('alert1').get());
+    await assertFails(alice.collection('phishingTrainingEvents').doc('event1').set({ event: 'training_link_opened', email: 'alice@example.test', createdAt: timestamp(), page: 'phishing' }));
+    await assertFails(admin.collection('phishingTrainingEvents').doc('event1').get());
+  });
+
+  it('denies every legacy Tic Tac Toe read and write', async () => {
+    await seed(async db => { await db.collection('ticTacToeInvites').doc('invite1').set({ from: 'alice@example.test', to: 'bob@example.test', status: 'accepted' }); });
+    const contexts = [auth('alice', 'alice@example.test').firestore(), auth('bob', 'bob@example.test').firestore(), auth('admin', firstAdminEmail()).firestore(), authWithLegacyClaim('new', 'alice@example.test').firestore()];
+    for (const db of contexts) {
+      await assertFails(db.collection('ticTacToeInvites').doc('invite1').get());
+      await assertFails(db.collection('ticTacToeInvites').get());
+      await assertFails(db.collection('ticTacToeInvites').doc('new').set({ from: 'alice@example.test', to: 'bob@example.test' }));
+      await assertFails(db.collection('ticTacToeInvites').doc('invite1').update({ turn: 'X' }));
+      await assertFails(db.collection('ticTacToeInvites').doc('invite1').delete());
+    }
   });
 
   it('blocks client economy, parental control, visit streaks and forged receipts', async () => {
@@ -1065,155 +733,57 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     }));
   });
 
-  it('requires an accepted relationship for chat and handles mixed-case __ addresses', async () => {
-    const from = 'Alice__Ops@Example.Test';
-    const to = 'bob@example.test';
+  it('denies legacy chats and nested messages even for accepted relationships', async () => {
+    const from = 'Alice__Ops@Example.Test', to = 'bob@example.test';
     const chatId = [from.toLowerCase(), to.toLowerCase()].sort().join('__');
-    const alice = auth('alice', from).firestore();
-    const bob = auth('bob', to).firestore();
-    const charlie = auth('charlie', 'charlie@example.test').firestore();
-    const message = alice.collection('chats').doc(chatId).collection('messages').doc('message1');
-    const messageData = () => ({
-      from,
-      fromName: 'Alice',
-      text: 'Hello',
-      date: timestamp()
-    });
-
-    await assertFails(message.set(messageData()));
     await seed(async db => {
-      await db.collection('friendRequests').doc(chatId).set({
-        from,
-        to,
-        status: 'pending',
-        date: timestamp()
-      });
+      await db.collection('friendRequests').doc(chatId).set({ from, to, status: 'accepted', date: timestamp() });
+      await db.collection('chats').doc(chatId).collection('messages').doc('old').set({ from, fromName: 'Alice', text: 'Old', date: timestamp() });
     });
-    await assertFails(message.set(messageData()));
-
-    await seed(async db => {
-      await db.collection('friendRequests').doc(chatId).update({ status: 'accepted' });
-    });
-    await assertSucceeds(message.set(messageData()));
-    await assertSucceeds(bob.collection('chats').doc(chatId)
-      .collection('messages').doc('message1').get());
-    await assertFails(charlie.collection('chats').doc(chatId)
-      .collection('messages').doc('message1').get());
-    await assertFails(charlie.collection('chats').doc(chatId)
-      .collection('messages').doc('message2').set({
-        from: 'charlie@example.test',
-        fromName: 'Charlie',
-        text: 'Not a friend',
-        date: timestamp()
-      }));
-
-    await assertFails(alice.collection('chats').doc(chatId).set({
-      typing: { alice: true }
-    }));
-    await assertFails(message.update({ from: to }));
-    await assertSucceeds(message.update({ text: 'Edited' }));
-    await assertFails(bob.collection('chats').doc(chatId)
-      .collection('messages').doc('message1').update({ text: 'Spoofed' }));
-    await assertFails(alice.collection('chats').doc(chatId)
-      .collection('messages').doc('media1').set({
-        ...messageData(),
-        imageUrl: 'https://example.test/private.png'
-      }));
+    const contexts = [auth('alice', from).firestore(), auth('bob', to).firestore(), auth('charlie', 'charlie@example.test').firestore(), auth('admin', firstAdminEmail()).firestore(), authWithLegacyClaim('new', from).firestore()];
+    for (const db of contexts) {
+      const chat = db.collection('chats').doc(chatId);
+      await assertFails(chat.get());
+      await assertFails(chat.collection('messages').doc('old').get());
+      await assertFails(chat.collection('messages').get());
+      await assertFails(chat.collection('messages').doc('new').set({ from, fromName: 'Alice', text: 'New', date: timestamp() }));
+      await assertFails(chat.collection('messages').doc('old').update({ text: 'Edited' }));
+      await assertFails(chat.collection('messages').doc('old').delete());
+    }
   });
 
-  it('enforces bans on profile and chat writes without removing private read access', async () => {
-    const from = 'alice@example.test';
-    const to = 'bob@example.test';
+  it('denies legacy chat and ban-record access while preserving UID-owned user reads', async () => {
+    const from = 'alice@example.test', to = 'bob@example.test';
     const chatId = [from, to].sort().join('__');
     await seed(async db => {
       await db.collection('users').doc('alice').set({ email: from, bio: '' });
-      await db.collection('friendRequests').doc(chatId).set({
-        from,
-        to,
-        status: 'accepted',
-        date: timestamp()
-      });
-      await db.collection('chats').doc(chatId).collection('messages').doc('old').set({
-        from,
-        fromName: 'Alice',
-        text: 'Old message',
-        date: timestamp()
-      });
+      await db.collection('chats').doc(chatId).collection('messages').doc('old').set({ from, text: 'Old', date: timestamp() });
       await db.collection('bannedUsers').doc(from).set({ reason: 'Test ban' });
     });
     const alice = auth('alice', from).firestore();
-    const messages = alice.collection('chats').doc(chatId).collection('messages');
-
-    await assertFails(alice.collection('users').doc('alice').update({ bio: 'Banned edit' }));
-    await assertFails(messages.doc('new').set({
-      from,
-      fromName: 'Alice',
-      text: 'Banned message',
-      date: timestamp()
-    }));
-    await assertSucceeds(messages.doc('old').get());
-    await assertSucceeds(messages.doc('old').delete());
+    await assertSucceeds(alice.collection('users').doc('alice').get());
+    await assertFails(alice.collection('users').doc('alice').update({ orbs: 500 }));
+    await assertFails(alice.collection('chats').doc(chatId).collection('messages').doc('old').get());
+    await assertFails(alice.collection('chats').doc(chatId).collection('messages').doc('old').delete());
+    await assertFails(alice.collection('bannedUsers').doc(from).get());
+    await assertFails(alice.collection('bannedUsers').doc(from).delete());
   });
 
-  it('applies a NeoSocial ban to chat, ratings, reports and friend requests', async () => {
-    const from = 'alice@example.test';
-    const to = 'bob@example.test';
+  it('denies legacy chat, ratings, reports and friends for banned and claiming users', async () => {
+    const from = 'alice@example.test', to = 'bob@example.test';
     const chatId = [from, to].sort().join('__');
     await seed(async db => {
-      await db.collection('users').doc('alice').set({ email: from, bio: '' });
-      await db.collection('socialProfiles').doc('alice').set({
-        uid: 'alice',
-        banned: true
-      });
-      await db.collection('friendRequests').doc(chatId).set({
-        from,
-        to,
-        status: 'accepted',
-        date: timestamp()
-      });
-      await db.collection('chats').doc(chatId).collection('messages').doc('old').set({
-        from,
-        fromName: 'Alice',
-        text: 'Old message',
-        date: timestamp()
-      });
+      await db.collection('socialProfiles').doc('alice').set({ uid: 'alice', banned: true });
+      await db.collection('friendRequests').doc(chatId).set({ from, to, status: 'accepted' });
+      await db.collection('chats').doc(chatId).set({});
     });
-    const alice = auth('alice', from).firestore();
-    const messages = alice.collection('chats').doc(chatId).collection('messages');
-
-    await assertFails(alice.collection('users').doc('alice').update({ bio: 'Banned edit' }));
-    await assertFails(messages.doc('new').set({
-      from,
-      fromName: 'Alice',
-      text: 'Banned message',
-      date: timestamp()
-    }));
-    await assertFails(alice.collection('ratings').doc('bannedRating').set({
-      stars: 5,
-      text: 'Banned rating',
-      user: from,
-      date: timestamp()
-    }));
-    await assertFails(alice.collection('reports').doc('bannedReport').set({
-      text: 'Banned report',
-      user: from,
-      date: timestamp()
-    }));
-    await assertFails(alice.collection('friendRequests').doc(`${from}__charlie@example.test`).set({
-      from,
-      to: 'charlie@example.test',
-      status: 'pending',
-      date: timestamp()
-    }));
-    await assertSucceeds(messages.doc('old').get());
-
-    const bob = auth('bob', to).firestore();
-    await assertSucceeds(bob.collection('ratings').doc('controlRating').set({
-      stars: 4,
-      text: 'Control rating',
-      user: to,
-      date: timestamp()
-    }));
+    const contexts = [auth('alice', from).firestore(), authWithLegacyClaim('alice', from).firestore(), auth('admin', firstAdminEmail()).firestore()];
+    for (const db of contexts) {
+      await assertFails(db.collection('chats').doc(chatId).get());
+      await assertFails(db.collection('friendRequests').doc(chatId).get());
+      await assertFails(db.collection('ratings').doc('rating1').set({ stars: 5, text: 'X', user: from, date: timestamp() }));
+      await assertFails(db.collection('reports').doc('report1').set({ text: 'X', user: from, date: timestamp() }));
+    }
   });
 
   it('does not let the owner demo branch bypass a NeoSocial ban', async () => {
@@ -1236,17 +806,16 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     }));
   });
 
-  it('does not grant administrator rights to a banned administrator', async () => {
+  it('denies administrator writes while preserving public config reads', async () => {
     const email = firstAdminEmail();
     const admin = auth('admin', email).firestore();
-    const config = admin.collection('config').doc('owner');
-
-    await assertSucceeds(config.set({ uid: 'admin-control' }));
-    await seed(async db => {
-      await db.collection('bannedUsers').doc(email.toLowerCase()).set({ reason: 'Test ban' });
-    });
-    await assertFails(config.update({ uid: 'blocked-change' }));
-    await assertFails(admin.collection('bannedUsers').doc(email.toLowerCase()).delete());
+    const claimed = authWithLegacyClaim('admin', email).firestore();
+    for (const db of [admin, claimed]) {
+      await assertFails(db.collection('config').doc('owner').set({ uid: 'admin-control' }));
+      await assertSucceeds(db.collection('config').doc('owner').get());
+      await assertFails(db.collection('bannedUsers').doc(email.toLowerCase()).delete());
+      await assertFails(db.collection('announcements').doc('notice').set({ title: 'Notice', body: 'Body' }));
+    }
   });
 
   it('keeps API key issuance and counters backend-only but allows owner revocation', async () => {
@@ -1309,72 +878,25 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     await assertFails(testEnv.unauthenticatedContext().firestore()
       .collection('customShops').doc('shop1').get());
     const admin = auth('admin', firstAdminEmail()).firestore();
-    await assertSucceeds(admin.collection('customShops').doc('shop1').get());
+    await assertFails(admin.collection('customShops').doc('shop1').get());
   });
 
-  it('validates support chat ownership, messages and close transitions', async () => {
-    const aliceEmail = 'alice@example.test';
-    const alice = auth('alice', aliceEmail).firestore();
-    const bob = auth('bob', 'bob@example.test').firestore();
-    const chat = alice.collection('supportChats').doc('chat1');
-    const newChat = email => ({
-      userEmail: email,
-      userName: 'Alice',
-      category: 'Account',
-      subcategory: 'Login',
-      status: 'open',
-      createdAt: timestamp(),
-      lastMessage: '',
-      lastMessageDate: timestamp()
+  it('denies legacy support chats and nested messages for users and admins', async () => {
+    await seed(async db => {
+      await db.collection('supportChats').doc('chat1').set({ userEmail: 'alice@example.test', status: 'open' });
+      await db.collection('supportChats').doc('chat1').collection('messages').doc('old').set({ from: 'alice@example.test', text: 'Old', date: timestamp() });
     });
-
-    await assertSucceeds(chat.set(newChat(aliceEmail)));
-    await assertFails(alice.collection('supportChats').doc('chat2').set(newChat('bob@example.test')));
-    await assertFails(chat.update({ category: 'Changed' }));
-    await assertSucceeds(chat.collection('messages').doc('message1').set({
-      from: aliceEmail,
-      fromName: 'Alice',
-      text: 'Please help',
-      date: timestamp()
-    }));
-    await assertFails(chat.collection('messages').doc('message2').set({
-      from: aliceEmail,
-      fromName: 'NeoFind Administration',
-      text: 'Spoofed response',
-      date: timestamp()
-    }));
-    await assertFails(bob.collection('supportChats').doc('chat1').collection('messages').doc('message3').set({
-      from: 'bob@example.test',
-      fromName: 'Bob',
-      text: 'Not my chat',
-      date: timestamp()
-    }));
-    await assertSucceeds(chat.update({
-      lastMessage: 'Please help',
-      lastMessageDate: timestamp()
-    }));
-    await assertSucceeds(chat.update({
-      status: 'closed',
-      closedAt: timestamp(),
-      closedBy: aliceEmail
-    }));
-    await assertFails(chat.collection('messages').doc('message4').set({
-      from: aliceEmail,
-      fromName: 'Alice',
-      text: 'After close',
-      date: timestamp()
-    }));
-
-    const adminEmail = firstAdminEmail();
-    const admin = auth('admin', adminEmail).firestore();
-    const adminChat = admin.collection('supportChats').doc('chat1');
-    await assertSucceeds(adminChat.get());
-    await assertSucceeds(adminChat.collection('messages').doc('admin1').set({
-      from: adminEmail,
-      fromName: 'NeoFind Administration',
-      text: 'Official response',
-      date: timestamp()
-    }));
+    const contexts = [auth('alice', 'alice@example.test').firestore(), auth('bob', 'bob@example.test').firestore(), auth('admin', firstAdminEmail()).firestore(), authWithLegacyClaim('new', 'alice@example.test').firestore()];
+    for (const db of contexts) {
+      const chat = db.collection('supportChats').doc('chat1');
+      await assertFails(chat.get());
+      await assertFails(db.collection('supportChats').get());
+      await assertFails(chat.collection('messages').doc('old').get());
+      await assertFails(chat.collection('messages').get());
+      await assertFails(chat.update({ status: 'closed' }));
+      await assertFails(chat.collection('messages').doc('new').set({ from: 'alice@example.test', text: 'New', date: timestamp() }));
+      await assertFails(chat.collection('messages').doc('old').delete());
+    }
   });
 
   it('validates NeoAI feedback creation and prevents cross-user updates', async () => {
@@ -1517,6 +1039,102 @@ describe('NeoFind Firestore rules — stage A smoke tests', { concurrency: 1 }, 
     await assertFails(aliceInbox.doc('reply').delete());
     await assertSucceeds(alice.collection('browserDevices').doc(aliceCode).collection('inbox').doc('reply').delete());
     await assertSucceeds(bob.collection('browserDevices').doc(bobCode).collection('inbox').doc('valid').delete());
+  });
+
+  it('denies shared-email legacy records with and without matching claims', async () => {
+    await seed(async db => {
+      await db.collection('friendRequests').doc('relation').set({ from: 'victim@example.test', to: 'friend@example.test', status: 'accepted' });
+      await db.collection('chats').doc('relation').collection('messages').doc('old').set({ from: 'victim@example.test', text: 'Old' });
+      await db.collection('supportChats').doc('support').set({ userEmail: 'victim@example.test' });
+      await db.collection('supportChats').doc('support').collection('messages').doc('old').set({ from: 'victim@example.test', text: 'Old' });
+      await db.collection('ticTacToeInvites').doc('invite').set({ from: 'victim@example.test', to: 'friend@example.test' });
+      await db.collection('users').doc('impostor').set({ email: firstAdminEmail() });
+    });
+    const contexts = [
+      auth('old', 'victim@example.test').firestore(), auth('new', 'victim@example.test').firestore(),
+      authWithLegacyClaim('old', 'victim@example.test').firestore(), authWithLegacyClaim('new', 'victim@example.test').firestore(),
+      auth('admin', firstAdminEmail()).firestore(), authWithLegacyClaim('impostor', firstAdminEmail()).firestore()
+    ];
+    for (const db of contexts) {
+      await assertFails(db.collection('friendRequests').doc('relation').get());
+      await assertFails(db.collection('friendRequests').get());
+      await assertFails(db.collection('chats').doc('relation').get());
+      await assertFails(db.collection('chats').doc('relation').collection('messages').doc('old').get());
+      await assertFails(db.collection('supportChats').doc('support').get());
+      await assertFails(db.collection('supportChats').doc('support').collection('messages').doc('old').get());
+      await assertFails(db.collection('ticTacToeInvites').doc('invite').get());
+      await assertFails(db.collection('ratings').doc('rating1').get());
+    }
+    const attack = contexts[3];
+    await assertFails(attack.collection('friendRequests').doc('relation').update({ status: 'pending' }));
+    await assertFails(attack.collection('friendRequests').doc('relation').delete());
+    await assertFails(attack.collection('chats').doc('relation').collection('messages').doc('new').set({ from: 'victim@example.test', text: 'New' }));
+    await assertFails(attack.collection('supportChats').doc('support').collection('messages').doc('new').set({ from: 'victim@example.test', text: 'New' }));
+  });
+
+  it('fail-closed identity gate blocks ban bypass through an email change', async () => {
+    await seed(async db => {
+      await db.collection('bannedUsers').doc('old@example.test').set({ reason: 'Test ban' });
+    });
+    const rating = {
+      stars: 5,
+      text: 'Valid rating',
+      user: 'new@example.test',
+      date: timestamp()
+    };
+    const legacy = auth('new', 'new@example.test').firestore();
+    await assertFails(legacy.collection('ratings').doc('legacy').set(rating));
+
+    const mismatched = testEnv.authenticatedContext('new', {
+      email: 'new@example.test',
+      email_verified: true,
+      identity_version: 2,
+      identity_email: 'old@example.test'
+    }).firestore();
+    await assertFails(mismatched.collection('ratings').doc('mismatched').set(rating));
+
+    const reissued = authWithLegacyClaim('new', 'new@example.test', 'new@example.test').firestore();
+    await assertFails(reissued.collection('ratings').doc('reissued').set(rating));
+    await assertFails(reissued.collection('reports').doc('reissued').set({
+      text: 'Report', user: 'new@example.test', date: timestamp()
+    }));
+  });
+
+  it('locks mixed social profiles while preserving owner direct reads', async () => {
+    await seed(async db => {
+      await db.collection('socialProfiles').doc('victim').set({
+        uid: 'victim',
+        username: 'Victim',
+        handle: 'victim',
+        avatar: '',
+        bio: 'private projection pending',
+        banReason: 'moderation secret',
+        banned: false,
+        bannedAt: timestamp(),
+        warnings: 2,
+        verifiedBy: 'admin'
+      });
+    });
+    const anonymous = testEnv.unauthenticatedContext().firestore();
+    const owner = auth('victim', 'victim@example.test').firestore();
+    const other = auth('other', 'other@example.test').firestore();
+    await assertFails(anonymous.collection('socialProfiles').doc('victim').get());
+    await assertFails(anonymous.collection('socialProfiles').get());
+    await assertFails(other.collection('socialProfiles').doc('victim').get());
+    await assertSucceeds(owner.collection('socialProfiles').doc('victim').get());
+  });
+
+  it('denies social publishing and comment impersonation during migration', async () => {
+    await seed(async db => {
+      await seedSocialProfile(db, 'attacker'); await seedSocialProfile(db, 'victim');
+      await db.collection('socialPosts').doc('target').set(socialPostData('author', 'approved'));
+    });
+    const contexts = [auth('attacker', 'attacker@example.test').firestore(), authWithLegacyClaim('attacker', 'attacker@example.test').firestore()];
+    for (const db of contexts) {
+      await assertFails(db.collection('socialPosts').doc('forged').set({ ...socialPostData('attacker', 'pending'), username: 'Victim', handle: 'victim' }));
+      await assertFails(db.collection('socialPosts').doc('valid').set(socialPostData('attacker', 'pending')));
+      await assertFails(db.collection('socialComments').doc('forged-comment').set({ uid: 'attacker', username: 'Victim', handle: 'victim', avatar: '', verified: false, type: 'post', targetId: 'target', text: 'Forged', createdAt: timestamp() }));
+    }
   });
 
   it('keeps default deny for an unknown collection', async () => {

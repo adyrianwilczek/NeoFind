@@ -1272,31 +1272,17 @@
             );
         }
 
-        const user =
-            currentUser();
-
         return {
             uid,
-            username:
-                user?.displayName ||
-                "NeoUser",
-            handle:
-                socialHandleChangesUnavailable() ? "" : "user",
-            avatar:
-                user?.photoURL ||
-                defaultAvatar(),
-            bio:
-                "NeoFind user",
-            followers:
-                0,
-            following:
-                0,
-            verified:
-                false,
-            warnings:
-                0,
-            banned:
-                false
+            username: "",
+            handle: "",
+            avatar: "",
+            bio: "",
+            followers: 0,
+            following: 0,
+            verified: false,
+            warnings: 0,
+            banned: false
         };
     }
 
@@ -1657,6 +1643,10 @@
 
         if (!main) {
             return;
+        }
+
+        if (page !== "profile" && socialPublicUnavailable()) {
+            return renderSocialUnavailable(main);
         }
 
         if (
@@ -2191,6 +2181,7 @@
         type,
         targetId
     ) {
+        if (socialPublicUnavailable() && !isAdmin()) return [];
         const db =
             firebaseDB();
 
@@ -2507,6 +2498,10 @@
         targetId,
         text
     ) {
+        if (socialPublicUnavailable()) {
+            toast(socialPublicUnavailableMessage());
+            return false;
+        }
         const user =
             currentUser();
 
@@ -2552,9 +2547,12 @@
 
         try {
             const profile =
-                await getProfile(
-                    user.uid
-                );
+                await ensureProfile();
+
+            if (!profile) {
+                toast(socialPublicUnavailableMessage());
+                return false;
+            }
 
             const commentRef =
                 db.collection(NS.comments).doc();
@@ -2580,17 +2578,15 @@
 
                     username:
                         profile.username ||
-                        user.displayName ||
-                        "NeoUser",
+                        "",
 
                     handle:
                         profile.handle ||
-                        "user",
+                        "",
 
                     avatar:
                         profile.avatar ||
-                        user.photoURL ||
-                        defaultAvatar(),
+                        "",
 
                     verified:
                         !!profile.verified,
@@ -3526,6 +3522,26 @@
             "Handle changes are temporarily unavailable while unique handle reservation is moved to a trusted backend.";
     }
 
+    function socialPublicUnavailable() {
+        return !window.NeoFindFeatures || window.NeoFindFeatures.isDisabled("socialPublic");
+    }
+
+    function socialPublicUnavailableMessage() {
+        return window.NeoFindFeatures?.message("socialPublic") ||
+            "Public NeoSocial feeds, profiles, comments, publishing and moderation are temporarily unavailable while identity and public data projections are migrated.";
+    }
+
+    function renderSocialUnavailable(main) {
+        main.innerHTML = `
+            <div class="ns-feed">
+                <div class="ns-card">
+                    <h2>Temporarily unavailable</h2>
+                    <p class="ns-muted">${esc(socialPublicUnavailableMessage())}</p>
+                </div>
+            </div>
+        `;
+    }
+
     function reelsPublishingUnavailable() {
         return !window.NeoFindFeatures || window.NeoFindFeatures.isDisabled("reels");
     }
@@ -3538,6 +3554,7 @@
     async function renderCreate(
         main
     ) {
+        if (socialPublicUnavailable()) return renderSocialUnavailable(main);
         const reelsDisabled = reelsPublishingUnavailable();
         const user =
             currentUser();
@@ -3566,9 +3583,9 @@
         }
 
         const profile =
-            await getProfile(
-                user.uid
-            );
+            await ensureProfile();
+
+        if (!profile) return renderSocialUnavailable(main);
 
         if (
             profile.banned
@@ -3688,6 +3705,10 @@
     }
 
     async function publishPost() {
+        if (socialPublicUnavailable()) {
+            toast(socialPublicUnavailableMessage());
+            return;
+        }
         const user =
             currentUser();
 
@@ -3705,9 +3726,12 @@
         }
 
         const profile =
-            await getProfile(
-                user.uid
-            );
+            await ensureProfile();
+
+        if (!profile) {
+            toast(socialPublicUnavailableMessage());
+            return;
+        }
 
         if (
             profile.banned
@@ -3758,17 +3782,15 @@
 
                     username:
                         profile.username ||
-                        user.displayName ||
-                        "NeoUser",
+                        "",
 
                     handle:
                         profile.handle ||
-                        "user",
+                        "",
 
                     avatar:
                         profile.avatar ||
-                        user.photoURL ||
-                        defaultAvatar(),
+                        "",
 
                     verified:
                         !!profile.verified,
@@ -3818,6 +3840,10 @@
     }
 
     async function publishReel() {
+        if (socialPublicUnavailable()) {
+            toast(socialPublicUnavailableMessage());
+            return;
+        }
         if (reelsPublishingUnavailable()) {
             toast(reelsUnavailableMessage());
             return;
@@ -3854,9 +3880,12 @@
         }
 
         const profile =
-            await getProfile(
-                user.uid
-            );
+            await ensureProfile();
+
+        if (!profile) {
+            toast(socialPublicUnavailableMessage());
+            return;
+        }
 
         if (
             profile.banned
@@ -3958,17 +3987,15 @@
 
                     username:
                         profile.username ||
-                        user.displayName ||
-                        "NeoUser",
+                        "",
 
                     handle:
                         profile.handle ||
-                        "user",
+                        "",
 
                     avatar:
                         profile.avatar ||
-                        user.photoURL ||
-                        defaultAvatar(),
+                        "",
 
                     verified:
                         !!profile.verified,
@@ -4364,6 +4391,10 @@
     }
 
     async function saveProfile() {
+        if (socialPublicUnavailable()) {
+            toast(socialPublicUnavailableMessage());
+            return;
+        }
         const user =
             currentUser();
 
@@ -4699,6 +4730,10 @@
             !uid
         ) {
             return;
+        }
+
+        if (socialPublicUnavailable() && currentUser()?.uid !== uid) {
+            return renderSocialUnavailable(main);
         }
 
         const profile =
@@ -5125,6 +5160,7 @@
     async function searchUsers(
         event
     ) {
+        if (socialPublicUnavailable() && !isAdmin()) return;
         const query =
             event.target.value
                 .trim()

@@ -118,10 +118,12 @@ describe('internal announcements navigation security', () => {
         async loadURL(...args) { calls.push(['url', ...args]); }
       } }
     };
-    const source = section('function setInternalAnnouncements', 'function syncAnnouncementsNavigation') +
-      section('function loadAddressInTab', 'function makeNavigationErrorPage');
+    const source = section('const HOME_URL', 'let mainWindow') +
+      section('function setInternalAnnouncements', 'function syncAnnouncementsNavigation') +
+      section('function loadLocalFilesDisabledPage', 'function makeNavigationErrorPage');
     const context = evaluate(source, {
       path,
+      pathToFileURL,
       __dirname: root,
       normalizeAddress: value => value,
       isPermanentlyBlockedSite: () => false,
@@ -150,11 +152,17 @@ describe('shared navigation risk checks', () => {
       getURL: () => currentUrl,
       async loadURL(url) { loaded.push(url); currentUrl = url; }
     };
-    const source = section('function getRiskReason', 'function makePermanentBlockedPage') +
+    const source = section('const HOME_URL', 'let mainWindow') +
+      section('function getRiskReason', 'function makePermanentBlockedPage') +
+      section('function loadLocalFilesDisabledPage', 'function loadAddressInTab') +
       section('const handleRiskNavigation', 'wc.on("will-redirect"');
     const context = evaluate(source, {
       tab,
       wc,
+      path,
+      pathToFileURL,
+      __dirname: root,
+      setInternalAnnouncements() {},
       syncAnnouncementsNavigation() {},
       isHttpUrl: value => typeof value === 'string' && /^https?:\/\//.test(value),
       isPermanentlyBlockedSite: () => false,
@@ -185,6 +193,73 @@ describe('shared navigation risk checks', () => {
     const wiring = section('wc.on("will-redirect"', 'wc.on("did-fail-load"');
     assert.match(wiring, /wc\.on\("will-redirect", \(event, targetUrl\) => handleRiskNavigation/);
     assert.match(wiring, /wc\.on\("will-navigate"[\s\S]*handleRiskNavigation\(event, navigationUrl/);
+  });
+
+  it('prevents arbitrary file navigation and loads only the static disabled page', () => {
+    const loaded = [];
+    const tab = { pendingRiskUrl: null, pendingRiskPageUrl: null, errorUrl: null, customNewTab: true, internalAnnouncements: true };
+    const wc = {
+      getURL: () => 'https://ordinary.example/',
+      loadURL(url) { loaded.push(url); return Promise.resolve(); }
+    };
+    const source = section('const HOME_URL', 'let mainWindow') +
+      section('function loadLocalFilesDisabledPage', 'function loadAddressInTab') +
+      section('const handleRiskNavigation', 'wc.on("will-redirect"');
+    const context = evaluate(source, {
+      tab,
+      wc,
+      path,
+      pathToFileURL,
+      __dirname: root,
+      setInternalAnnouncements(target, value) { target.internalAnnouncements = value; },
+      syncAnnouncementsNavigation() {},
+      isHttpUrl: value => typeof value === 'string' && /^https?:\/\//.test(value),
+      isPermanentlyBlockedSite: () => false,
+      getRiskReason: () => '',
+      makePermanentBlockedPage: value => value,
+      makeBlockedPage: value => value
+    }, 'this.api = { handleRiskNavigation, disabledUrl: LOCAL_FILES_DISABLED_PAGE_URL, newTabUrl: NEW_TAB_PAGE_URL };');
+    let prevented = 0;
+    const event = { preventDefault() { prevented += 1; } };
+    context.api.handleRiskNavigation(event, 'file:///C:/tmp/secret.html', true);
+    assert.equal(prevented, 1);
+    assert.deepEqual(loaded, [context.api.disabledUrl]);
+    assert.equal(tab.url, context.api.disabledUrl);
+    assert.equal(tab.customNewTab, false);
+    assert.equal(tab.internalAnnouncements, false);
+    assert.equal(decodeURIComponent(loaded[0]).includes('secret.html'), false);
+
+    context.api.handleRiskNavigation(event, 'file:///C:/tmp/iframe-secret.html', false);
+    assert.equal(prevented, 2);
+    assert.equal(loaded.length, 1, 'a subframe must not replace the top-level page');
+
+    context.api.handleRiskNavigation(event, context.api.newTabUrl, true);
+    assert.equal(prevented, 2, 'the exact trusted New Tab URL remains allowed');
+    assert.equal(loaded.length, 1);
+    context.api.handleRiskNavigation(event, context.api.newTabUrl + '?extra=1', true);
+    assert.equal(prevented, 3);
+    assert.equal(loaded.length, 2);
+    assert.equal(loaded[1], context.api.disabledUrl);
+  });
+});
+
+describe('main-frame in-page navigation', () => {
+  it('ignores did-navigate-in-page from an iframe or an unknown frame flag', () => {
+    const wiring = section('wc.on("did-navigate-in-page"', 'wc.on("render-process-gone"');
+    const match = wiring.match(/wc\.on\("did-navigate-in-page", \(([^)]*)\) => \{([\s\S]*?)\n  \}\);/);
+    assert.ok(match, 'did-navigate-in-page handler must be present');
+    const tab = { url: 'https://ordinary.example/', title: 'Unchanged' };
+    const unexpectedCall = () => { throw new Error('iframe navigation changed main-frame state'); };
+    const context = evaluate('', {
+      tab,
+      syncAnnouncementsNavigation: unexpectedCall,
+      sendState: unexpectedCall,
+      saveSessionSync: unexpectedCall
+    }, `this.handler = function(${match[1]}) {${match[2]}};`);
+    assert.doesNotThrow(() => context.handler(null, 'https://iframe.example/', false));
+    assert.doesNotThrow(() => context.handler(null, 'https://iframe.example/'));
+    assert.equal(tab.url, 'https://ordinary.example/');
+    assert.equal(tab.title, 'Unchanged');
   });
 });
 
@@ -412,33 +487,33 @@ describe('privacy regressions', () => {
 
 describe('external files and address bar', () => {
   function inputApi() {
-    const source = section('function normalizeExternalFileArgument', 'let pendingExternalUrl') +
+    const source = section('const HOME_URL', 'let mainWindow') +
+      section('function isHttpUrl', 'let pendingExternalUrl') +
       section('function isLoopbackHostname', 'function isSecurePermissionUrl') +
       section('function normalizeHostPortAddress', 'function sendState');
     return evaluate(source, {
       path,
       pathToFileURL,
-      require,
+      __dirname: root,
       fsSync: { existsSync: () => true, statSync: () => ({ isFile: () => true }) },
-      isHttpUrl: value => typeof value === 'string' && (value.startsWith('http://') || value.startsWith('https://')),
       personalizationStore: { getState: () => ({ searchProvider: 'google' }) },
-      buildSearchUrl: (_provider, query) => 'search:' + query,
-      HOME_URL: 'https://neofind.pl/?app=1'
-    }, 'this.api = { normalizeExternalFileArgument, externalFileArguments, normalizeAddress };').api;
+      buildSearchUrl: (_provider, query) => 'search:' + query
+    }, 'this.api = { normalizeExternalFileArgument, externalFileArguments, normalizeAddress, isRestorableUrl, NEW_TAB_PAGE_URL, ANNOUNCEMENTS_PAGE_URL, LOCAL_FILES_DISABLED_PAGE_URL };').api;
   }
 
-  it('handles quoted drive and UNC paths before URI schemes and escapes file URLs', () => {
+  it('fails closed for quoted drive, UNC and arbitrary file arguments but allows exact internal URLs', () => {
     const api = inputApi();
     const slash = String.fromCharCode(92);
     const drive = `C:${slash}tmp${slash}a#b.html`;
     const quoted = `"C:${slash}tmp${slash}a b.html"`;
     const unc = `${slash}${slash}server${slash}share${slash}a.html`;
-    assert.equal(api.normalizeExternalFileArgument(drive), pathToFileURL(path.resolve(drive)).href);
-    assert.match(api.normalizeExternalFileArgument(drive), /a%23b\.html$/);
-    assert.equal(api.normalizeExternalFileArgument(quoted), pathToFileURL(path.resolve(`C:${slash}tmp${slash}a b.html`)).href);
-    assert.match(api.normalizeExternalFileArgument(quoted), /a%20b\.html$/);
-    assert.equal(api.normalizeExternalFileArgument(unc), pathToFileURL(path.resolve(unc)).href);
-    assert.match(api.normalizeExternalFileArgument(unc), /^file:\/\/server\/share\/a\.html$/);
+    for (const value of [drive, quoted, unc, 'file:///C:/tmp/secret.html', 'file:///etc/passwd']) {
+      assert.equal(api.normalizeExternalFileArgument(value), api.LOCAL_FILES_DISABLED_PAGE_URL, value);
+    }
+    assert.equal(api.normalizeExternalFileArgument(api.NEW_TAB_PAGE_URL), api.NEW_TAB_PAGE_URL);
+    assert.equal(api.normalizeExternalFileArgument(api.ANNOUNCEMENTS_PAGE_URL), api.ANNOUNCEMENTS_PAGE_URL);
+    assert.equal(api.normalizeExternalFileArgument(api.NEW_TAB_PAGE_URL + '?extra=1'), api.LOCAL_FILES_DISABLED_PAGE_URL);
+    assert.equal(api.normalizeExternalFileArgument(api.ANNOUNCEMENTS_PAGE_URL + '&extra=1'), api.LOCAL_FILES_DISABLED_PAGE_URL);
     assert.equal(api.normalizeExternalFileArgument('https://example.test/a'), null);
     assert.equal(api.normalizeExternalFileArgument('web+foo1:test'), null);
   });
@@ -469,6 +544,194 @@ describe('external files and address bar', () => {
     assert.equal(api.normalizeAddress('localhost.evil.test:8080'), 'https://localhost.evil.test:8080/');
     assert.equal(api.normalizeAddress('https://example.test:8443/x'), 'https://example.test:8443/x');
     assert.equal(api.normalizeAddress('example.test'), 'https://example.test');
+  });
+
+  it('blocks arbitrary file addresses and restore entries except exact internal pages', () => {
+    const api = inputApi();
+    const slash = String.fromCharCode(92);
+    for (const value of [
+      'file:///C:/tmp/secret.html',
+      `C:${slash}tmp${slash}secret.html`,
+      api.NEW_TAB_PAGE_URL + '?extra=1',
+      api.NEW_TAB_PAGE_URL + '#iframe',
+      api.ANNOUNCEMENTS_PAGE_URL + '&extra=1'
+    ]) {
+      assert.equal(api.normalizeAddress(value), api.LOCAL_FILES_DISABLED_PAGE_URL, value);
+      assert.equal(api.isRestorableUrl(value), false, value);
+    }
+    assert.equal(api.normalizeAddress(api.LOCAL_FILES_DISABLED_PAGE_URL), api.LOCAL_FILES_DISABLED_PAGE_URL);
+    assert.equal(api.normalizeAddress(api.NEW_TAB_PAGE_URL), 'about:newtab');
+    assert.equal(api.normalizeAddress(api.ANNOUNCEMENTS_PAGE_URL), 'about:announcements');
+    assert.equal(api.isRestorableUrl(api.NEW_TAB_PAGE_URL), true);
+    assert.equal(api.isRestorableUrl(api.ANNOUNCEMENTS_PAGE_URL), true);
+    assert.equal(api.isRestorableUrl('https://example.test/'), true);
+  });
+});
+
+describe('OAuth popup registration', () => {
+  function oauthHarness() {
+    const tabs = new Map();
+    let currentUrl = 'https://neofind.pl/?app=1';
+    const opener = {
+      mainFrame: { url: currentUrl },
+      getURL: () => currentUrl,
+      isDestroyed: () => false
+    };
+    const tab = { id: 7, isPrivate: false, view: { webContents: opener } };
+    tabs.set(tab.id, tab);
+    const context = evaluate(section('function canonicalFileUrl', 'let mainWindow') +
+      section('const OAUTH_OPENER_ORIGINS', 'function openTab'), { tabs },
+      'this.api = { createOAuthPopupRecord, getOAuthPopupWebPreferences, queueOAuthPopup, handleOAuthWindowCreated, closeOAuthChildrenForOpener, isOAuthPopupRecordCurrent, oauthPopupChildren, pendingOAuthPopups };');
+    return {
+      api: context.api,
+      opener,
+      tab,
+      navigate(url) { currentUrl = url; opener.mainFrame.url = url; }
+    };
+  }
+
+  function childHarness() {
+    const childListeners = new Map();
+    const windowListeners = new Map();
+    const add = (registry, name, listener) => {
+      if (!registry.has(name)) registry.set(name, []);
+      registry.get(name).push(listener);
+    };
+    const emit = (registry, name, ...args) => {
+      for (const listener of [...(registry.get(name) || [])]) listener(...args);
+    };
+    const wc = {
+      destroyed: false,
+      isDestroyed() { return this.destroyed; },
+      setWindowOpenHandler(handler) { this.openHandler = handler; },
+      on(name, listener) { add(childListeners, name, listener); },
+      once(name, listener) { add(childListeners, name, listener); },
+      emit(name, ...args) { emit(childListeners, name, ...args); },
+      close() { this.destroyed = true; this.emit('destroyed'); }
+    };
+    const window = {
+      webContents: wc,
+      destroyed: false,
+      isDestroyed() { return this.destroyed; },
+      once(name, listener) { add(windowListeners, name, listener); },
+      emit(name, ...args) { emit(windowListeners, name, ...args); },
+      destroy() {
+        if (this.destroyed) return;
+        this.destroyed = true;
+        wc.destroyed = true;
+        wc.emit('destroyed');
+        this.emit('closed');
+      }
+    };
+    return { window, wc };
+  }
+
+  it('uses only canonical HTTPS allowlist origins and secure webPreferences', () => {
+    const harness = oauthHarness();
+    const record = harness.api.createOAuthPopupRecord(harness.opener, 'https://accounts.google.com:443/o/oauth2/auth?client_id=test');
+    assert.equal(record.openerOrigin, 'https://neofind.pl');
+    assert.equal(record.targetOrigin, 'https://accounts.google.com');
+    const preferences = harness.api.getOAuthPopupWebPreferences(record);
+    assert.equal(preferences.nodeIntegration, false);
+    assert.equal(preferences.nodeIntegrationInSubFrames, false);
+    assert.equal(preferences.nodeIntegrationInWorker, false);
+    assert.equal(preferences.contextIsolation, true);
+    assert.equal(preferences.sandbox, true);
+    assert.equal(preferences.webSecurity, true);
+    assert.equal(preferences.allowRunningInsecureContent, false);
+    assert.equal(preferences.webviewTag, false);
+    for (const url of [
+      'http://accounts.google.com/',
+      'https://accounts.google.com.evil.test/',
+      'https://accounts.google.com:444/',
+      'https://user@accounts.google.com/',
+      'https://evil.google.com/',
+      'https://sub.neofind-f8213.firebaseapp.com/',
+      'https://neofind-f8213.firebaseapp.com.evil.test/',
+      'file:///C:/tmp/oauth.html'
+    ]) {
+      assert.equal(harness.api.createOAuthPopupRecord(harness.opener, url), null, url);
+    }
+    for (const url of [
+      'http://neofind.pl/',
+      'https://neofind.pl:444/',
+      'https://neofind.pl.evil.test/',
+      'https://user@neofind.pl/'
+    ]) {
+      harness.navigate(url);
+      assert.equal(harness.api.createOAuthPopupRecord(harness.opener, 'https://accounts.google.com/'), null, url);
+    }
+    harness.navigate('https://neofind.pl/?app=1');
+    harness.tab.isPrivate = true;
+    const privateRecord = harness.api.createOAuthPopupRecord(harness.opener, 'https://neofind-f8213.firebaseapp.com/__/auth/handler');
+    assert.equal(harness.api.getOAuthPopupWebPreferences(privateRecord).partition, 'neofind-private-7');
+    const wiring = section('wc.setWindowOpenHandler', 'const handleRiskNavigation');
+    assert.match(wiring, /outlivesOpener: false/);
+    assert.match(wiring, /did-create-window/);
+    assert.doesNotMatch(wiring, /window\.opener\s*=\s*null|executeJavaScript/);
+  });
+
+  it('registers a pending secure child, denies nested windows and closes on a disallowed navigation', () => {
+    const harness = oauthHarness();
+    const record = harness.api.createOAuthPopupRecord(harness.opener, 'https://accounts.google.com/o/oauth2/auth');
+    harness.api.queueOAuthPopup(record);
+    const child = childHarness();
+    harness.api.handleOAuthWindowCreated(harness.opener, child.window, {
+      url: record.targetUrl,
+      options: { webPreferences: harness.api.getOAuthPopupWebPreferences(record) }
+    });
+    assert.equal(harness.api.oauthPopupChildren.has(child.wc), true);
+    assert.equal(harness.api.pendingOAuthPopups.size, 0);
+    assert.equal(child.wc.openHandler({ url: 'https://evil.example/' }).action, 'deny');
+    let framePrevented = 0;
+    const httpsFrame = { url: 'https://apis.google.com/__/auth/iframe', isMainFrame: false, preventDefault() { framePrevented += 1; } };
+    child.wc.emit('will-frame-navigate', httpsFrame);
+    assert.equal(framePrevented, 0, 'Firebase/Google HTTPS helper iframes must keep working');
+    const fileFrame = { url: 'file:///C:/tmp/private.html', isMainFrame: false, preventDefault() { framePrevented += 1; } };
+    child.wc.emit('will-frame-navigate', fileFrame);
+    assert.equal(framePrevented, 1);
+    assert.equal(child.window.destroyed, false, 'blocking a subframe must not close the OAuth popup');
+    let prevented = 0;
+    const event = { url: 'https://evil.example/', isMainFrame: true, preventDefault() { prevented += 1; } };
+    child.wc.emit('will-navigate', event, event.url);
+    assert.equal(prevented, 1);
+    assert.equal(child.window.destroyed, true);
+    assert.equal(harness.api.oauthPopupChildren.size, 0);
+  });
+
+  it('destroys unregistered or insecure children and cleans up registered children with their opener', () => {
+    const harness = oauthHarness();
+    const unregisteredRecord = harness.api.createOAuthPopupRecord(harness.opener, 'https://accounts.google.com/');
+    const unregistered = childHarness();
+    harness.api.handleOAuthWindowCreated(harness.opener, unregistered.window, {
+      url: unregisteredRecord.targetUrl,
+      options: { webPreferences: harness.api.getOAuthPopupWebPreferences(unregisteredRecord) }
+    });
+    assert.equal(unregistered.window.destroyed, true);
+    assert.equal(harness.api.oauthPopupChildren.size, 0);
+
+    const insecureRecord = harness.api.createOAuthPopupRecord(harness.opener, 'https://accounts.google.com/');
+    harness.api.queueOAuthPopup(insecureRecord);
+    const insecure = childHarness();
+    harness.api.handleOAuthWindowCreated(harness.opener, insecure.window, {
+      url: insecureRecord.targetUrl,
+      options: { webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, webSecurity: false } }
+    });
+    assert.equal(insecure.window.destroyed, true);
+    assert.equal(harness.api.oauthPopupChildren.size, 0);
+
+    const record = harness.api.createOAuthPopupRecord(harness.opener, 'https://neofind-f8213.firebaseapp.com/__/auth/handler');
+    harness.api.queueOAuthPopup(record);
+    const child = childHarness();
+    harness.api.handleOAuthWindowCreated(harness.opener, child.window, {
+      url: record.targetUrl,
+      options: { webPreferences: harness.api.getOAuthPopupWebPreferences(record) }
+    });
+    assert.equal(harness.api.oauthPopupChildren.has(child.wc), true);
+    harness.api.closeOAuthChildrenForOpener(harness.opener);
+    assert.equal(child.window.destroyed, true);
+    assert.equal(harness.api.oauthPopupChildren.size, 0);
+    assert.equal(harness.api.pendingOAuthPopups.size, 0);
   });
 });
 

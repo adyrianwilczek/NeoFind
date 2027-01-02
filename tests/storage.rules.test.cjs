@@ -66,10 +66,11 @@ describe('NeoFind Storage rules', { concurrency: 1 }, () => {
     await testEnv.clearFirestore();
   });
 
-  it('allows the owner to upload, publicly read and delete an avatar', async () => {
+  it('denies avatar uploads but preserves public reads and owner deletes', async () => {
     const alice = auth('alice');
     const filePath = 'social/avatars/alice/avatar.png';
-    await assertSucceeds(put(alice, filePath));
+    await seedStorage(filePath);
+    await assertFails(put(alice, filePath));
     await assertSucceeds(testEnv.unauthenticatedContext().storage().ref(filePath).getMetadata());
     await assertSucceeds(alice.storage().ref(filePath).delete());
   });
@@ -91,14 +92,21 @@ describe('NeoFind Storage rules', { concurrency: 1 }, () => {
     await assertFails(put(sociallyBanned, 'social/avatars/socialbanned/avatar.png'));
 
     const control = auth('control');
-    await assertSucceeds(put(control, 'social/avatars/control/avatar.png'));
+    await assertFails(put(control, 'social/avatars/control/avatar.png'));
+    const reissued = testEnv.authenticatedContext('control', {
+      email: 'new-control@example.test',
+      email_verified: true,
+      identity_version: 2,
+      identity_email: 'new-control@example.test'
+    });
+    await assertFails(put(reissued, 'social/avatars/control/avatar.png'));
   });
 
   it('rejects another user and anonymous writes or deletes', async () => {
     const alice = auth('alice');
     const bob = auth('bob');
     const filePath = 'social/avatars/alice/avatar.png';
-    await assertSucceeds(put(alice, filePath));
+    await seedStorage(filePath);
 
     await assertFails(put(bob, filePath));
     await assertFails(put(testEnv.unauthenticatedContext(), filePath));
@@ -128,7 +136,7 @@ describe('NeoFind Storage rules', { concurrency: 1 }, () => {
     const bob = auth('bob');
     const anonymous = testEnv.unauthenticatedContext();
     const filePath = 'social/avatars/alice/avatar.png';
-    await assertSucceeds(put(alice, filePath));
+    await seedStorage(filePath);
     await assertSucceeds(anonymous.storage().ref(filePath).getMetadata());
     await assertFails(alice.storage().ref('social/avatars/alice').listAll());
     await assertFails(bob.storage().ref('social/avatars/alice').listAll());

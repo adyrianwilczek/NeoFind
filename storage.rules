@@ -1,22 +1,10 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Storage cannot call the Firestore notBanned() function directly, so it
-    // checks the same two moderation records through cross-service rules.
+    // Legacy email-keyed ban checks are disabled during UID migration.
+    // Avatar uploads remain closed until a UID-based ban contract exists.
     function notBanned() {
-      return request.auth != null
-        && request.auth.token.email is string
-        && !firestore.exists(
-          /databases/(default)/documents/bannedUsers/$(request.auth.token.email.lower())
-        )
-        && (
-          !firestore.exists(
-            /databases/(default)/documents/socialProfiles/$(request.auth.uid)
-          )
-          || firestore.get(
-            /databases/(default)/documents/socialProfiles/$(request.auth.uid)
-          ).data.get('banned', false) != true
-        );
+      return false;
     }
 
     // Private chat media is temporarily unavailable. The legacy paths did not

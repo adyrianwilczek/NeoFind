@@ -4399,9 +4399,16 @@ document.getElementById("search").addEventListener("input", function(){
     const matches = list.filter(item =>
         (item.title || "").toLowerCase().includes(value)
     ).filter(isSafeResult).slice(0,5);
-    suggestionsBox.innerHTML = matches.map(item =>
-        `<div onclick="useSuggestion('${escapeHtml(item.title).replace(/'/g, "\\'")}')">${escapeHtml(item.title)}</div>`
-    ).join("");
+    // Nie budujemy inline onclick z danych Firestore/customResults. Text i
+    // listener są oddzielone, więc apostrof ani HTML nie zmieniają kodu handlera.
+    suggestionsBox.replaceChildren();
+    matches.forEach(item => {
+        const suggestion = document.createElement("div");
+        const title = String(item.title ?? "");
+        suggestion.textContent = title;
+        suggestion.addEventListener("click", () => useSuggestion(title));
+        suggestionsBox.appendChild(suggestion);
+    });
 });
 
 function useSuggestion(text){
@@ -5032,7 +5039,10 @@ function applyTheme(theme){
 (function(){
     const messages = Object.freeze({
         chatPresence: "Typing indicators and last-seen status are temporarily unavailable.",
-        chatMedia: "Image and voice messages are temporarily unavailable. Text chat is still available.",
+        legacyIdentity: "Friends, direct chats, support, account writes and administration are temporarily unavailable until account data is migrated to verified UID-based identity. Administrator client operations are also disabled.",
+        emailChange: "Email changes are temporarily disabled until identity records can be migrated atomically to UID-based rules.",
+        socialPublic: "Public NeoSocial feeds, profiles, comments, publishing and moderation are temporarily unavailable while identity and public data projections are migrated.",
+        chatMedia: "Image and voice messages are temporarily unavailable.",
         reels: "Reel publishing is temporarily unavailable while secure upload and moderation are updated.",
         socialHandles: "Handle changes are temporarily unavailable while unique handle reservation is moved to a trusted backend.",
         apiKeyCreation: "New API keys cannot be created in the browser. Existing keys can still be managed.",
@@ -5057,6 +5067,21 @@ function applyTheme(theme){
         return true;
     }
     window.NeoFindFeatures = Object.freeze({ isDisabled, message, guard });
+    globalThis.neoFindLegacyIdentityGuard = function(notify = true) {
+        const features = globalThis.NeoFindFeatures ||
+            (typeof window !== "undefined" ? window.NeoFindFeatures : null);
+        const disabled = !features || typeof features.isDisabled !== "function" ||
+            features.isDisabled("legacyIdentity");
+        if (!disabled) return false;
+        const text = features && typeof features.message === "function"
+            ? features.message("legacyIdentity")
+            : "Legacy identity operations are temporarily unavailable.";
+        if (notify) {
+            if (typeof globalThis.alert === "function") globalThis.alert(text);
+            else if (typeof window !== "undefined" && typeof window.alert === "function") window.alert(text);
+        }
+        return true;
+    };
 })();
 
 /* =========================
@@ -5065,6 +5090,14 @@ function applyTheme(theme){
 const db = firebase.firestore();
 const auth = firebase.auth();
 const storage = firebase.storage();
+if (typeof document !== "undefined") {
+    const changeEmailButton = document.getElementById("changeEmailBtn");
+    if (changeEmailButton) {
+        changeEmailButton.disabled = true;
+        changeEmailButton.setAttribute("aria-disabled", "true");
+        changeEmailButton.title = "Email changes are temporarily disabled during UID migration.";
+    }
+}
 
 // Udostępnij istniejące instancje NeoFind dla NeoSocial
 window.db = db;
@@ -5893,6 +5926,25 @@ async function recordNeoVisitStreak(user) {
     }
 }
 
+let neoFindIdentityMaintenanceVisible = false;
+function showNeoFindIdentityMaintenance(message) {
+    neoFindIdentityMaintenanceVisible = true;
+    const loginScreen = document.getElementById("loginScreen");
+    const app = document.getElementById("app");
+    if (app) app.style.display = "none";
+    if (!loginScreen) return;
+    loginScreen.style.display = "block";
+    loginScreen.replaceChildren();
+    const panel = document.createElement("main");
+    panel.style.cssText = "max-width:640px;margin:12vh auto;padding:32px;font-family:system-ui,sans-serif;color:#eaf2ff;background:#111e30;border:1px solid #314765;border-radius:22px";
+    const heading = document.createElement("h1");
+    heading.textContent = "NeoFind is temporarily unavailable";
+    const paragraph = document.createElement("p");
+    paragraph.textContent = message;
+    panel.append(heading, paragraph);
+    loginScreen.appendChild(panel);
+}
+
 auth.onAuthStateChanged(async user => {
     authResolved = true;
     const loginScreen = document.getElementById("loginScreen");
@@ -5901,6 +5953,18 @@ auth.onAuthStateChanged(async user => {
     if (!user) {
         loginScreen.style.display = "block";
         app.style.display = "none";
+        return;
+    }
+
+    // Full fail-closed login is intentional until UID identity and ban migration.
+    // This runs before owner config, ban lookups, listeners or other app writes.
+    if (typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard(false)) {
+        const features = globalThis.NeoFindFeatures ||
+            (typeof window !== "undefined" ? window.NeoFindFeatures : null);
+        showNeoFindIdentityMaintenance(features && typeof features.message === "function"
+            ? features.message("legacyIdentity")
+            : "NeoFind login is temporarily disabled during UID identity migration.");
+        await auth.signOut();
         return;
     }
 
@@ -5926,8 +5990,12 @@ auth.onAuthStateChanged(async user => {
             return;
         }
 
- } catch (e) {
+    } catch (e) {
+        // Nie przechodzimy fail-open, gdy nie można potwierdzić stanu bana.
         console.error("Ban check error:", e);
+        showNeoFindIdentityMaintenance("NeoFind cannot verify account status. Login is temporarily disabled during UID migration.");
+        await auth.signOut();
+        return;
     }
 
     if (!user.emailVerified) {
@@ -6037,23 +6105,14 @@ window.unbanUser = function () {
    CHANGE EMAIL
 ========================= */
 window.changeEmailPrompt = function () {
-    const user = auth.currentUser;
-    if (!user) return alert("Not logged in!");
-
-    const newEmail = prompt("New email:");
-    const pass = prompt("Current password:");
-
-    if (!newEmail || !pass) return;
-
-    const cred = firebase.auth.EmailAuthProvider.credential(user.email, pass);
-
-    user.reauthenticateWithCredential(cred)
-        .then(() => user.updateEmail(newEmail))
-        .then(() => {
-            alert("Email changed!");
-            document.getElementById("accountEmail").innerText = newEmail;
-        })
-        .catch(err => alert(err.message));
+    const features = globalThis.NeoFindFeatures ||
+        (typeof window !== "undefined" ? window.NeoFindFeatures : null);
+    const text = features && typeof features.message === "function"
+        ? features.message("emailChange")
+        : "Email changes are temporarily disabled during UID migration.";
+    if (typeof globalThis.alert === "function") globalThis.alert(text);
+    else if (typeof window !== "undefined" && typeof window.alert === "function") window.alert(text);
+    return false;
 };
 
 /* =========================
@@ -6459,6 +6518,7 @@ function renderCards(items) {
 let currentChatFriend = null;
 
 async function openChatPanel() {
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard())) return;
     closeAllPanels();
     document.getElementById("chatPanel").style.display = "flex";
     document.getElementById("backdrop").style.display = "block";
@@ -6481,6 +6541,7 @@ function openLastChat() {
 }
 
 async function loadChatContacts() {
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard(false))) return;
     const user = auth.currentUser;
     if (!user) return;
     const box = document.getElementById("chatContactsList");
@@ -6511,6 +6572,7 @@ async function loadChatContacts() {
 let chatListener = null;
 
 function openFriends(){
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard())) return;
     openPanel("friendsBox", () => {
         loadFriendRequests();
         loadFriends();
@@ -6523,6 +6585,7 @@ function closeFriends(){
 }
 
 async function sendFriendRequest(){
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard())) return;
     const targetEmail = document.getElementById("friendEmailInput").value.trim().toLowerCase();
     const user = auth.currentUser;
     const status = document.getElementById("friendStatus");
@@ -6556,6 +6619,7 @@ async function sendFriendRequest(){
 }
 
 async function loadFriendRequests(){
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard(false))) return;
     const user = auth.currentUser;
     const box = document.getElementById("pendingList");
     box.innerHTML = "Loading...";
@@ -6613,6 +6677,7 @@ async function loadFriendRequests(){
 }
 
 async function acceptFriend(docId, fromEmail){
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard())) return;
     try {
         await db.collection("friendRequests").doc(docId).update({ status: "accepted" });
         unlockNeoAdvancement("helloMyFriend");
@@ -6626,6 +6691,7 @@ async function acceptFriend(docId, fromEmail){
 }
 
 async function declineFriend(docId){
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard())) return;
     try {
         await db.collection("friendRequests").doc(docId).delete();
         loadFriendRequests();
@@ -6635,6 +6701,7 @@ async function declineFriend(docId){
 }
 
 async function loadFriends(){
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard(false))) return;
     const user = auth.currentUser;
     const box = document.getElementById("friendsList");
     box.innerHTML = "Loading...";
@@ -6682,6 +6749,7 @@ function getChatId(email1, email2){
 }
 
 function openChat(friendEmail){
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard())) return;
     currentChatFriend = friendEmail;
     document.getElementById("chatWithLabel").innerText = friendEmail.split('@')[0];
     document.getElementById("friendsBox").style.display = "none";
@@ -6813,6 +6881,7 @@ async function changeDisplayName(){
 }
 
 async function sendChatMessage(){
+    if ((typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard())) return;
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
         try { Notification.requestPermission(); } catch(e) {}
     }
@@ -6859,6 +6928,7 @@ async function sendChatMessage(){
 }
 
 async function uploadChatImage(input) {
+    if (typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard()) return;
     if(window.NeoFindFeatures.guard("chatMedia")){
         input.value = "";
         return;
@@ -7926,6 +7996,7 @@ document.addEventListener("keydown", (e) => {
 
 // edit and delete
 async function deleteMessage(chatId, msgId){
+    if (typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard()) return;
     const user = auth.currentUser;
     if(!user) return;
 
@@ -7946,6 +8017,7 @@ async function deleteMessage(chatId, msgId){
 }
 
 async function editMessage(chatId, msgId){
+    if (typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard()) return;
     const user = auth.currentUser;
     if(!user) return;
 
@@ -8002,6 +8074,7 @@ let audioChunks = [];
 let isRecording = false;
 
 async function startRecording(){
+    if (typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard()) return;
     if(window.NeoFindFeatures.guard("chatMedia")) return;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     mediaRecorder = new MediaRecorder(stream);
@@ -8028,6 +8101,7 @@ function stopRecording(){
 }
 
 async function sendVoiceMessage() {
+    if (typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard()) return;
     if(window.NeoFindFeatures.guard("chatMedia")) return;
     try {
         const blob = await stopRecording();
@@ -9821,6 +9895,14 @@ if (typeof auth !== 'undefined') {
     // ============================================================
 
     function startSupportPage() {
+        if (typeof globalThis.neoFindLegacyIdentityGuard !== "function" || globalThis.neoFindLegacyIdentityGuard(false)) {
+            const features = globalThis.NeoFindFeatures ||
+                (typeof window !== "undefined" ? window.NeoFindFeatures : null);
+            document.body.textContent = features && typeof features.message === "function"
+                ? features.message("legacyIdentity")
+                : "Legacy identity operations are temporarily unavailable.";
+            return;
+        }
 
         if (typeof firebase === "undefined") {
             document.body.innerHTML = `
@@ -14505,7 +14587,7 @@ window.addEventListener("load", function () {
      NEO SOCIAL
      ========================================================= -->
 
-<script src="neo-social.js?v=0.1.83-security"></script>
+<script src="neo-social.js?v=0.1.85-fail-closed"></script>
 
 
 <!-- =========================================================

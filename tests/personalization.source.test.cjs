@@ -65,12 +65,12 @@ describe('personalization regression contracts', () => {
     assert.match(storage, /allow get: if true/);
   });
 
-  it('validates public profile fields without blocking legacy missing fields', () => {
-    assert.match(firestore, /function validSocialProfileData\s*\(/);
-    assert.match(firestore, /validSocialProfileData\(request\.resource\.data\)/);
-    assert.match(firestore, /username\.size\(\) <= 40/);
-    assert.match(firestore, /handle\.size\(\) <= 25/);
-    assert.match(firestore, /bio\.size\(\) <= 160/);
+  it('keeps social profile writes closed during UID migration', () => {
+    const socialRules = section(firestore, 'NEO SOCIAL: TEMPORARY FAIL-CLOSED CONTRACT', 'GLOBAL UPDATE ANNOUNCEMENT');
+    assert.match(socialRules, /match \/socialProfiles\/\{userId\}/);
+    assert.match(socialRules, /allow get: if isOwner\(userId\)/);
+    assert.match(socialRules, /allow list, create, update, delete: if false/);
+    assert.doesNotMatch(socialRules, /allow read: if true/);
   });
 
   it('protects NeoAI memory, chats and messages by owner', () => {
